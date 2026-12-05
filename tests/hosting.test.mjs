@@ -162,3 +162,32 @@ test('invalid token or state structures are not cached or sent as successful air
     assert.equal(response.status,502);assert.equal((await response.json()).code,tokenInvalid?'OPENSKY_TOKEN_INVALID':'OPENSKY_INVALID_RESPONSE');assert.equal(queries,tokenInvalid?0:1);
   }
 });
+
+test('an Undici connection timeout retries the same OpenSky endpoint once over IPv4',async t=>{
+  let attempts=0,ipv4=0;
+  const base=await serve(t,{env:config,fetch:async()=>{attempts++;throw new TypeError('fetch failed',{cause:Object.assign(Error('connect'),{code:'UND_ERR_CONNECT_TIMEOUT'})});},ipv4Fetch:async(url,options)=>{
+    ipv4++;
+    if(url.includes('/token')){assert.equal(options.body.get('client_secret'),config.OPENSKY_CLIENT_SECRET);return Response.json({access_token:'valid-token'});}
+    assert.equal(options.headers.Authorization,'Bearer valid-token');return Response.json({time:123,states:[]});
+  }});
+  const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+  assert.equal(response.status,200);assert.equal(attempts,1);assert.equal(ipv4,2);
+  const health=await (await fetch(base+'/api/health')).json();assert.equal(health.aircraftApiVersion,3);assert.equal(health.aircraftTransport,'ipv4');
+});
+test('a failed IPv4 connection is reported without more retries or leaking credentials',async t=>{
+  let attempts=0,ipv4=0;
+  const base=await serve(t,{env:config,fetch:async()=>{attempts++;throw Object.assign(Error('connect'),{code:'UND_ERR_CONNECT_TIMEOUT'});},ipv4Fetch:async()=>{ipv4++;throw Object.assign(Error(config.OPENSKY_CLIENT_SECRET),{code:'ETIMEDOUT'});}});
+  const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+  assert.equal(response.status,504);const data=await response.json();assert.equal(data.transport,'ipv4');assert.equal(data.initialNetworkCode,'UND_ERR_CONNECT_TIMEOUT');assert.equal(data.networkCode,'ETIMEDOUT');assert.equal(data.stage,'authentication');assert(!JSON.stringify(data).includes(config.OPENSKY_CLIENT_SECRET));assert.equal(attempts,1);assert.equal(ipv4,1);
+});
+test('DNS, TLS, redirects, and HTTP authentication rejection do not trigger transport retries',async t=>{
+  for(const kind of ['dns','tls','redirect','http']) {
+    let ipv4=0;
+    const base=await serve(t,{env:config,fetch:async()=>{
+      if(kind==='http')return new Response('',{status:401});
+      if(kind==='redirect')throw new TypeError('fetch failed',{cause:Error('unexpected redirect')});
+      throw Object.assign(Error('failed'),{code:kind==='dns'?'ENOTFOUND':'CERT_HAS_EXPIRED'});
+    },ipv4Fetch:async()=>{ipv4++;}});
+    assert.equal((await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96')).status,502);assert.equal(ipv4,0);
+  }
+});

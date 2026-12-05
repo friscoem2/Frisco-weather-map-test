@@ -1,0 +1,112 @@
+# Frisco Weather Web App
+
+This package combines the latest application, weather fixes, radar player, layer dashboard, request cache, and touchscreen design from the supplied project into a web app for desktop, tablet, and phone.
+
+## Deploy with GitHub and Vercel
+
+1. Unzip this package. Upload the **contents of Frisco-Weather-Webapp** to a new GitHub repository, so `package.json`, `vercel.json`, `public`, `api`, and `lib` are at the repository root.
+2. In Vercel, import that GitHub repository. Select **Other** as the framework preset. The included configuration uses `npm run build` and `public` as the output directory. Use Node.js 24. No application dependencies need to be installed.
+3. In Vercel Project Settings → Environment Variables, add `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, and `CARTO_API_KEY`. Enable them for the environments you intend to use. The supplied `.env.example` lists all settings.
+4. Deploy. If you add or change settings after deploying, redeploy so the public basemap configuration is regenerated.
+5. Open `/api/health` on the deployed site. `opensky: true` and `carto: true` mean settings are present. Turn on Aircraft and inspect the basemap to verify the providers accept them.
+
+GitHub stores the source; Vercel serves the app and its API. A separate GitHub Pages deployment is optional.
+
+## Local preview
+
+Install Node.js 24 or later. Copy `.env.example` to `.env.local`, fill in your values, then run:
+
+```text
+npm run dev
+```
+
+Open http://localhost:3000. `.env.local` takes priority over `.env`; process environment variables take priority over both. Local preview uses the same API handlers as Vercel. The development server binds to localhost only.
+
+For validation:
+
+```text
+npm run build
+npm run check
+npm test
+```
+
+## Environment settings
+
+| Setting | Purpose | Browser receives value? |
+| --- | --- | --- |
+| `OPENSKY_CLIENT_ID` | OpenSky OAuth client ID | No |
+| `OPENSKY_CLIENT_SECRET` | OpenSky OAuth secret | No |
+| `CARTO_API_KEY` | CARTO Basemaps key, added by the tile API | No |
+| `WX_PROXY_BASE` | `/api` for Vercel, or an HTTPS backend URL ending in `/api` | Yes |
+| `WIND_DATA_URL` | Optional custom wind dataset URL with `{level}` | Yes |
+| `ALLOWED_ORIGINS` | Comma separated origins for a separate frontend, such as `https://name.github.io` | No |
+| `NWS_USER_AGENT` | Optional application identifier and contact for NWS | No |
+| `CACHE_SECONDS` | OpenSky response reuse, 10 seconds by default | No |
+| `MAX_AREA_SQDEG` | Aircraft query area, capped at 25 square degrees | No |
+| `UPSTREAM_CACHE_MB` | Bounded weather response cache per warm server instance | No |
+
+Filled environment files are ignored by Git. This export contains a blank template, with no credentials copied from the old project. On Vercel, enter the values in the project environment settings. Do not put secrets into GitHub variables, public configuration, HTML, or JavaScript. CARTO tiles pass through `/api/carto/...`; only that server request contains the key. A public tile endpoint still consumes your CARTO quota, so use provider limits and hosting controls as appropriate for your audience. Keep the visible CARTO and OpenStreetMap attribution.
+
+Without a CARTO key, the map uses OpenStreetMap. Without OpenSky settings, Aircraft explains that its hosted connection needs configuration. Other weather functions remain available.
+
+## Optional GitHub Pages frontend
+
+GitHub Pages serves static files. For the complete experience it uses the API from a Vercel deployment of this package.
+
+1. Deploy on Vercel as above.
+2. In that Vercel project, set `ALLOWED_ORIGINS` to your Pages origin, for example `https://YOUR-USERNAME.github.io`. Use the origin only, without the repository path. Redeploy.
+3. In GitHub repository Settings → Secrets and variables → Actions → Variables, set `WX_PROXY_BASE` to `https://YOUR-APP.vercel.app/api`. Set `CARTO_ENABLED` to `true` if that Vercel backend has a CARTO key. Optionally set `WIND_DATA_URL`.
+4. In GitHub Settings → Pages, choose GitHub Actions. The supplied workflow checks the project, generates public configuration, and publishes **only `public`**.
+
+The workflow deliberately fails with a useful message if the hosted API URL is missing. OpenSky and CARTO secrets belong in Vercel, never in the Pages build. Use your public production API URL; a backend requiring Vercel deployment login cannot serve an anonymous Pages frontend.
+
+## Features
+
+| Area | Included behavior |
+| --- | --- |
+| Radar | Reflectivity, super resolution, composite, velocity, hydro class, echo tops, precipitation type |
+| Playback | Recent radar history, Play, Pause, Resume, Live, frame count and time |
+| Advanced radar | NEXRAD Level II REF, VEL, CC, ZDR in a Web Worker; HRRR forecast radar and precipitation type |
+| Comparison | Synchronized radar comparison and station selection |
+| Weather | NWS current observations, nearest working station fallback, city search, device location, saved startup city |
+| Alerts | NWS warnings and watches, alert radius, map polygons, full alert details and feed status |
+| Weather overlays | Severe risk, fronts and pressure systems, animated surface wind and jet stream, lightning, earthquakes |
+| Aircraft | OpenSky positions, filters, altitude colors, popup details, bounded query areas, paused polling in hidden tabs |
+| Water | River gauges with flood category clustering, native stage and flow hydrographs, forecast, tables |
+| Cameras | TxDOT district selection, search, clustered pins, selected snapshots and expanded images |
+| Frisco tools | City boundaries, fire stations, fire districts, and sirens |
+| Browser tools | Frisco, DFW, Texas, and USA view presets, fullscreen, app installation, optional nearby alert sound |
+| Efficiency | Lazy optional layers, viewport radar images, cached history, request coalescing, conditional requests, bounded cache and provider cooldowns |
+
+Optional overlays start off and request data when enabled. Existing automatic current weather and alert updates continue. Expanding an optional layer's settings does not turn it on. Shared weather caching and cooldowns apply within each warm server instance; serverless instances can restart or scale independently. They are not a durable global cache or a global rate limiter.
+
+## Browser and data limits
+
+Live weather requires internet. The app shell is cached, but weather data is never presented as a fresh offline feed. Map rendering also uses the external Leaflet CDN; a first visit requires access to it. Wind animation loads its existing libraries on demand. Browser sound requires a user gesture and an open, running page; this package does not include a push notification service for closed apps. Initial alerts establish a baseline so sound only reacts to newly received nearby warning and watch IDs after that baseline.
+
+The web app contains no operating system installers, boot services, display routing, local input drivers, hardware buttons, LED controls, or direct radio receiver integration. Internet aircraft data comes from OpenSky. The supplied code did not include a separate news player or an internet NOAA radio stream, so this package does not invent either.
+
+NEXRAD uses the public data bucket directly where possible and a streaming API relay when needed. Provider availability, CORS rules, credits, data volume, and hosting execution limits can affect individual layers. The existing TxDOT camera service remains an external dependency at `mapmaker.frisco-em2.workers.dev`. Frisco GIS, NWS/NOAA, USGS, OpenSky, Open-Meteo, Iowa Environmental Mesonet, CARTO, and OpenStreetMap remain the respective data sources. Open-Meteo's free endpoint is intended for noncommercial use; review its terms before commercial deployment.
+
+## Package layout
+
+| Path | Contents |
+| --- | --- |
+| `public/` | Browser app and installable app shell |
+| `api/index.mjs` | Vercel function entry point |
+| `lib/` | Hosted API handlers and bounded weather cache |
+| `scripts/` | Public config build, localhost preview and project checks |
+| `tests/` | Hosting, secrets, cache, weather fallback, radar and playback checks |
+| `.env.example` | Blank environment template |
+| `vercel.json` | Build settings, API rewrites and HTTP headers |
+| `.github/workflows/` | Optional GitHub Pages frontend deployment |
+
+The original supplied project and update folders are unchanged.
+
+## Hosting references
+
+* [Vercel Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js)
+* [Vercel project configuration](https://vercel.com/docs/project-configuration/vercel-json)
+* [Vercel function limits](https://vercel.com/docs/functions/limitations)
+* [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+* [CARTO Basemaps keys](https://carto.com/basemaps/apikey/)

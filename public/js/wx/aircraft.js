@@ -42,7 +42,18 @@
   async function fetchStates(qs, signal) {
     const base=U.proxyBase();
     if(!base)throw new Error('Set WX_PROXY_BASE to your hosted API to enable aircraft.');
-    return U.fetchWithTimeout(base+'/opensky/states?'+qs,{cache:'no-store',signal,timeout:25000});
+    try {
+      return await U.fetchWithTimeout(base+'/opensky/states?'+qs,{cache:'no-store',signal,timeout:45000});
+    } catch(error) {
+      if(error.response) {
+        try {
+          const detail=await error.response.clone().json();
+          if(typeof detail.error==='string')error.message=detail.error.slice(0,400);
+          if(typeof detail.code==='string')error.providerCode=detail.code;
+        } catch {}
+      }
+      throw error;
+    }
   }
   let moveTimer = null;
 
@@ -199,6 +210,8 @@
       if (err.status === 429) {
         const retry = err.response && Number(err.response.headers.get('X-Rate-Limit-Retry-After-Seconds'));
         status('OpenSky credit limit reached' + (retry ? ' · retry in ' + U.fmtDuration(retry) : '') + '.', 'err');
+      } else if (err.providerCode) {
+        status(err.message+' ('+err.providerCode+')', 'err');
       } else if (mode === 'proxy' && (err.status === 401 || err.status === 403 || err.status === 500 || err.status === 503)) {
         status('Proxy could not authenticate with OpenSky (HTTP ' + err.status + '). Check the OpenSky environment settings on the host.', 'err');
       } else {

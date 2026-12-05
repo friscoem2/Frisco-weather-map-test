@@ -8,7 +8,7 @@ import { buildConfig } from '../scripts/build.mjs';
 // Exercise the actual Node handlers and streaming output without requiring a network socket.
 const handlers=new Map();
 async function serve(t, options={}) {
-  const base='http://fixture-'+handlers.size+'.local';handlers.set(base,createHandler(options));
+  const base='http://fixture-'+handlers.size+'.local';handlers.set(base,createHandler({logger:{error(){}},...options}));
   t.after(()=>handlers.delete(base));return base;
 }
 async function fetch(input, init={}) {
@@ -99,4 +99,66 @@ test('upstream cooldown honors OpenSky Retry-After instead of repeated calls',as
   let queries=0;const base=await serve(t,{env:config,fetch:async url=>url.includes('/token')?Response.json({access_token:'token'}):(queries++,new Response('',{status:429,headers:{'Retry-After':'90'}}))});
   const route='/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96';
   assert.equal((await fetch(base+route)).status,429);const second=await fetch(base+route);assert.equal(second.status,429);assert(Number(second.headers.get('Retry-After'))>0);assert.equal(queries,1);
+});
+
+test('surrounding whitespace in OpenSky environment settings is removed on the server',async t=>{
+  const base=await serve(t,{env:{OPENSKY_CLIENT_ID:'  fixture-client\n',OPENSKY_CLIENT_SECRET:'\nfixture-private-secret  '},fetch:async(url,options)=>{
+    if(url.includes('/token')){
+      assert.equal(options.body.get('client_id'),config.OPENSKY_CLIENT_ID);
+      assert.equal(options.body.get('client_secret'),config.OPENSKY_CLIENT_SECRET);
+      return Response.json({access_token:'valid-token'});
+    }
+    return Response.json({time:123,states:null});
+  }});
+  assert.equal((await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96')).status,200);
+});
+test('authentication DNS errors identify the step and never log raw exceptions or credentials',async t=>{
+  const logs=[];
+  const base=await serve(t,{env:config,logger:{error:(...args)=>logs.push(args)},fetch:async()=>{
+    throw new TypeError('raw secret '+config.OPENSKY_CLIENT_SECRET,{cause:Object.assign(Error('sensitive connection details'),{code:'ENOTFOUND'})});
+  }});
+  const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+  assert.equal(response.status,502);const data=await response.json();
+  assert.equal(data.code,'OPENSKY_DNS_FAILED');assert.equal(data.stage,'authentication');assert.equal(data.networkCode,'ENOTFOUND');
+  assert.equal(logs.length,1);
+  assert(!JSON.stringify([logs,data]).includes(config.OPENSKY_CLIENT_SECRET));
+  assert(!JSON.stringify([logs,data]).includes('sensitive connection details'));
+});
+test('aircraft data connection errors distinguish the data step from successful authentication',async t=>{
+  const base=await serve(t,{env:config,fetch:async url=>{
+    if(url.includes('/token'))return Response.json({access_token:'valid-token'});
+    throw new TypeError('fetch failed',{cause:Object.assign(Error('reset'),{code:'ECONNRESET'})});
+  }});
+  const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+  const data=await response.json();assert.equal(data.code,'OPENSKY_CONNECTION_FAILED');assert.equal(data.stage,'states');assert.equal(data.networkCode,'ECONNRESET');
+});
+test('OpenSky timeouts return 504 and redirects remain blocked',async t=>{
+  for(const [error,status,code] of [[new DOMException('timed out','TimeoutError'),504,'OPENSKY_TIMEOUT'],[new TypeError('fetch failed',{cause:Error('unexpected redirect')}),502,'OPENSKY_REDIRECT']]) {
+    const base=await serve(t,{env:config,fetch:async()=>{throw error;}});
+    const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+    assert.equal(response.status,status);assert.equal((await response.json()).code,code);
+  }
+});
+test('authentication HTTP rejection includes its upstream status without its response body',async t=>{
+  const base=await serve(t,{env:config,fetch:async()=>Response.json({error:'invalid_client',detail:config.OPENSKY_CLIENT_SECRET},{status:401})});
+  const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+  const data=await response.json();assert.equal(data.code,'OPENSKY_AUTH_HTTP');assert.equal(data.upstreamStatus,401);assert.equal(data.stage,'authentication');assert(!JSON.stringify(data).includes(config.OPENSKY_CLIENT_SECRET));
+});
+test('non JSON authentication and data responses have a specific safe diagnostic',async t=>{
+  for(const stage of ['authentication','states']) {
+    const base=await serve(t,{env:config,fetch:async url=>stage==='states'&&url.includes('/token')?Response.json({access_token:'valid-token'}):new Response('<html>provider error</html>')});
+    const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+    const data=await response.json();assert.equal(data.code,'OPENSKY_INVALID_RESPONSE');assert.equal(data.stage,stage);assert.equal(data.upstreamStatus,200);
+  }
+});
+test('invalid token or state structures are not cached or sent as successful aircraft data',async t=>{
+  for(const tokenInvalid of [true,false]) {
+    let queries=0;
+    const base=await serve(t,{env:config,fetch:async url=>{
+      if(url.includes('/token'))return Response.json({access_token:tokenInvalid?'bad\r\ntoken':'valid-token'});
+      queries++;return Response.json({unexpected:true});
+    }});
+    const response=await fetch(base+'/api/opensky/states?lamin=32&lomin=-98&lamax=34&lomax=-96');
+    assert.equal(response.status,502);assert.equal((await response.json()).code,tokenInvalid?'OPENSKY_TOKEN_INVALID':'OPENSKY_INVALID_RESPONSE');assert.equal(queries,tokenInvalid?0:1);
+  }
 });

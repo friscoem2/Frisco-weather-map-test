@@ -1,4 +1,4 @@
-const CACHE='frisco-weather-webapp-v1';
+const CACHE='frisco-weather-webapp-v2-aircraft';
 const SHELL=[
   './','./index.html','./manifest.json','./css/styles.css','./css/webapp.css',
   './js/config.js','./js/request-policy.js','./js/viewport-wms.js','./js/point-density.js',

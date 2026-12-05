@@ -51,9 +51,10 @@
   }
 
   function tileUrl(fmin) {
-    // Stable run ids can use the long-cache endpoint; the "0" alias must use the short-cache one.
-    const cache = runId === '0' ? 'cache' : 'c';
-    return IEM + '/' + cache + '/tile.py/1.0.0/hrrr::' + product + '-F' + pad(fmin, 4) + '-' + runId + '/{z}/{x}/{y}.png';
+    // IEM serves the HRRR layers (hrrr-refd-t / hrrr-refp-t) only from /cache/tile.py.
+    // The long-cache /c/tile.py endpoint has no HRRR layers and returns
+    // 404 "TileCacheLayerNotFoundException", for explicit run ids and the "0" alias alike.
+    return IEM + '/cache/tile.py/1.0.0/hrrr::' + product + '-F' + pad(fmin, 4) + '-' + runId + '/{z}/{x}/{y}.png';
   }
 
   function layerFor(i) {

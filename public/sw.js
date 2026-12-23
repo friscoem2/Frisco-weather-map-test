@@ -1,4 +1,4 @@
-const CACHE='frisco-weather-webapp-v5-player-card';
+const CACHE='frisco-weather-webapp-v6-radar-guides';
 const SHELL=[
   './','./index.html','./manifest.json','./css/styles.css','./css/webapp.css',
   './js/config.js','./js/request-policy.js','./js/viewport-wms.js','./js/point-density.js',
@@ -6,7 +6,7 @@ const SHELL=[
   './js/browser-tools.js','./js/pwa.js','./js/wx/wx-core.js','./js/wx/nexrad-decode.js',
   './js/wx/level2-render.js','./js/wx/level2-worker.js','./js/wx/level2.js','./js/wx/hrrr.js',
   './js/wx/overlays.js','./js/wx/wind.js','./js/wx/aircraft.js','./js/wx/hydrograph.js',
-  './js/wx/storm-math.js','./js/wx/storm-tracker.js',
+  './js/wx/radar-guide-model.js','./js/wx/radar-guide.js','./js/wx/storm-math.js','./js/wx/storm-tracker.js',
   './icons/icon-192.png','./icons/icon-512.png'
 ];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));

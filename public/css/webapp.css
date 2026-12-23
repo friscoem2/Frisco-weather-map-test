@@ -412,3 +412,71 @@ html.webapp-mode #storm-tracker .st-actions button + button { border-left: 1px s
   /* Undo and Draw line stay reachable while the results above them scroll. */
   html.webapp-mode body.storm-tracking #storm-tracker .st-actions { position: sticky; bottom: 0; box-shadow: 0 -6px 8px #0c131e; }
 }
+
+/* Threshold scales and "how to read it" guides in the Radar panel. */
+html.webapp-mode .rg-scale { margin: 14px 0 4px; font: 500 12px/1.35 system-ui, sans-serif; }
+html.webapp-mode .rg-bar { position: relative; height: 14px; border-radius: 4px; }
+html.webapp-mode .rg-bar i { position: absolute; top: 0; bottom: -5px; width: 2px; margin-left: -1px; background: #edf3f8; box-shadow: 0 0 0 1px #07101c; }
+html.webapp-mode .rg-ticks { position: relative; height: 18px; margin-top: 7px; color: var(--k-text); font-weight: 650; font-variant-numeric: tabular-nums; }
+html.webapp-mode .rg-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+html.webapp-mode .rg-zones { display: grid; margin-top: 4px; }
+html.webapp-mode .rg-zone { min-width: 0; padding: 4px 4px 0; text-align: center; color: var(--k-muted); border-left: 1px solid var(--k-line); }
+html.webapp-mode .rg-zone:first-child { border-left: 0; }
+html.webapp-mode .rg-zone span { display: block; }
+html.webapp-mode .rg-zone svg { display: block; height: 22px; max-width: 100%; margin: 0 auto 2px; fill: #8fb9dc; }
+html.webapp-mode .rg-zone svg .ice { fill: #e8f1f8; stroke: #7f95aa; }
+html.webapp-mode .rg-zone svg rect { fill: #d0ab7c; }
+html.webapp-mode .rg-zone svg .line { fill: none; stroke: #a7b8c9; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+html.webapp-mode .rg-zone.toward svg .line { stroke: #35d070; }
+html.webapp-mode .rg-zone.away svg .line { stroke: #ff5252; }
+html.webapp-mode #radar-guide { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--k-line); color: var(--k-text); font: 400 14px/1.5 system-ui, sans-serif; }
+html.webapp-mode #radar-guide[hidden] { display: none; }
+html.webapp-mode #radar-guide h2 { margin: 0 0 4px; font-size: 18px; font-weight: 650; }
+html.webapp-mode #radar-guide h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 650; }
+html.webapp-mode #radar-guide p { margin: 0; }
+html.webapp-mode #radar-guide .rg-what { color: var(--k-muted); margin-bottom: 14px; }
+html.webapp-mode #radar-guide .rg-note, html.webapp-mode #radar-guide .rg-here { margin-top: 12px; color: var(--k-muted); }
+html.webapp-mode #radar-guide b { color: var(--k-text); font-weight: 650; }
+html.webapp-mode #radar-guide .rg-here { padding: 10px 12px; border-radius: 9px; background: #1c2a3b; }
+html.webapp-mode #radar-guide .rg-source { margin-top: 16px; font-size: 12px; color: var(--k-muted); }
+html.webapp-mode #radar-guide figure { position: relative; margin: 0; overflow: hidden; border-radius: 9px; background: #0a111b; }
+html.webapp-mode #radar-guide canvas { display: block; width: 100%; image-rendering: pixelated; }
+html.webapp-mode .rg-picture canvas { aspect-ratio: 37 / 21; }
+html.webapp-mode .rg-velocity canvas { aspect-ratio: 22 / 13; }
+html.webapp-mode .rg-marks { position: absolute; inset: 0; width: 100%; height: 100%; }
+html.webapp-mode .rg-marks path, html.webapp-mode .rg-marks ellipse { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+html.webapp-mode .rg-marks .casing path, html.webapp-mode .rg-marks .casing ellipse { stroke: #07101c; stroke-width: 5; stroke-dasharray: none; opacity: .75; }
+html.webapp-mode .rg-chip { position: absolute; transform: translate(-50%,-50%); padding: 3px 8px; border-radius: 7px; background: #07101c; color: #fff; font: 600 12px/1.35 system-ui, sans-serif; white-space: nowrap; }
+html.webapp-mode .rg-chip.radar { background: #edf3f8; color: #07101c; }
+html.webapp-mode .rg-chip.in { background: #0c4a26; } html.webapp-mode .rg-chip.out { background: #7a1016; }
+html.webapp-mode .rg-slider { display: block; margin-top: 10px; color: var(--k-muted); }
+html.webapp-mode #webapp-sheet .rg-slider input { display: block; width: 100%; min-height: 40px; accent-color: var(--k-accent); }
+html.webapp-mode .rg-steps { margin: 14px 0 0; padding-left: 22px; display: grid; gap: 8px; color: var(--k-muted); }
+html.webapp-mode .rg-steps.plain { margin-top: 0; padding-left: 18px; }
+html.webapp-mode .rg-tiles, html.webapp-mode .rg-tops { display: grid; gap: 10px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+html.webapp-mode .rg-tops { grid-template-columns: repeat(2,minmax(0,1fr)); }
+html.webapp-mode .rg-tiles canvas { aspect-ratio: 11 / 8; border-radius: 9px; background: #0a111b; margin-bottom: 6px; }
+html.webapp-mode .rg-tiles strong, html.webapp-mode .rg-tops strong { display: block; font-size: 13px; font-weight: 650; line-height: 1.35; }
+html.webapp-mode .rg-tiles small, html.webapp-mode .rg-tops small { display: block; font-size: 12px; line-height: 1.4; color: var(--k-muted); }
+html.webapp-mode .rg-tops > div { display: grid; gap: 6px; align-content: start; }
+html.webapp-mode .rg-side canvas { aspect-ratio: 110 / 93; } html.webapp-mode .rg-map canvas { aspect-ratio: 11 / 9.5; }
+html.webapp-mode .rg-tag { position: absolute; bottom: 5px; right: 5px; padding: 2px 6px; border-radius: 5px; background: #07101c; font: 500 12px/1.3 system-ui, sans-serif; color: #c3d0dd; }
+html.webapp-mode .rg-side i { position: absolute; left: 0; right: 0; border-top: 1px dashed rgba(237,243,248,.28); }
+html.webapp-mode .rg-side em { position: absolute; left: 4px; bottom: 1px; font: 600 11px/1 system-ui, sans-serif; color: #edf3f8; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+html.webapp-mode .rg-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html.webapp-mode .rg-sum span, html.webapp-mode .rg-sum b { padding: 5px 10px; border-radius: 7px; font-weight: 700; font-variant-numeric: tabular-nums; }
+html.webapp-mode .rg-sum .in { background: #0c6b32; } html.webapp-mode .rg-sum .out { background: #a3151c; }
+html.webapp-mode .rg-sum b { background: #edf3f8; color: #07101c !important; }
+html.webapp-mode .rg-sum i { font-style: normal; color: var(--k-muted); }
+html.webapp-mode .rg-levels { margin: 12px 0 0; display: grid; gap: 6px; }
+html.webapp-mode .rg-levels div { display: grid; grid-template-columns: 52px minmax(0,1fr); gap: 8px; }
+html.webapp-mode .rg-levels dt { font-weight: 700; } html.webapp-mode .rg-levels dd { margin: 0; color: var(--k-muted); }
+html.webapp-mode .rg-prints { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+html.webapp-mode #radar-guide .rg-prints h3 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; }
+html.webapp-mode #webapp-sheet .rg-prints button { min-height: 44px; border: 1px solid #3d4e63; background: #1c2b3e; color: var(--k-text); font-weight: 600; }
+html.webapp-mode #webapp-sheet .rg-prints button.on { background: #29493c; color: #c6f5de; border-color: #699d82; }
+html.webapp-mode .rg-print canvas { aspect-ratio: 4 / 3; border-radius: 7px; background: #0a111b; }
+html.webapp-mode .rg-print.on canvas { outline: 2px solid #699d82; outline-offset: 1px; }
+html.webapp-mode .rg-print small { display: block; margin-top: 5px; text-align: center; font-size: 12px; line-height: 1.35; color: var(--k-text); }
+html.webapp-mode #webapp-sheet .rg-next { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 14px; border: 1px solid #3d4e63; background: #1c2b3e; color: var(--k-text); font-weight: 600; text-align: left; }
+html.webapp-mode .rg-next .k-icon { width: 18px; height: 18px; color: var(--k-muted); }

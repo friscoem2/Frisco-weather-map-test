@@ -1985,6 +1985,7 @@ function setRadarType(type) {
   const frames=document.getElementById('radar-frames');
   const frameLabels = { composite:'COMP REFL', hclass:'HYDRO CLASS', echotops:'ECHO TOPS', ptype:'PRECIP TYPE', level2:'LEVEL II', hrrr:'FUTURE' };
   if(frames) frames.textContent = frameLabels[type] || (type === 'velocity' || type === 'srbref' ? selectedVelStation.toUpperCase() + (type === 'srbref' ? ' SUPER-RES' : '') : 'NWS LIVE');
+  document.dispatchEvent?.(new CustomEvent('aw:radar-product'));
 }
 
 function updateRadarTime(labelOnly) {

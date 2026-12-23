@@ -14,12 +14,6 @@
   const map = AW.map;
 
   const MOMENTS = ['REF', 'VEL', 'RHO', 'ZDR'];
-  const LEGEND_LABELS = {
-    REF: ['5', '20', '35', '50', '65', '75 dBZ'],
-    VEL: ['-80', '-40', '0', '+40', '+80 kt'],
-    RHO: ['0.20', '0.60', '0.85', '0.95', '1.05 CC'],
-    ZDR: ['-4', '0', '2', '4', '8 dB']
-  };
   const MAX_PIXELS = 3200000;
 
   let worker = null;
@@ -101,9 +95,10 @@
 
   function drawLegend() {
     const prod = R.PRODUCTS[moment];
-    U.drawGradientLegend($('l2-legend'), prod.stops, LEGEND_LABELS[moment]);
     const name = $('l2-product-name');
     if (name) name.textContent = prod.label.toUpperCase();
+    // radar-guide.js draws the threshold scale and the reading guide for this product.
+    document.dispatchEvent(new CustomEvent('aw:radar-product'));
   }
 
   function syncMomentButtons() {
@@ -256,8 +251,6 @@
     if (rt) rt.textContent = U.fmtTime(t) + ' · LEVEL II';
     const rf = $('radar-frames');
     if (rf) rf.textContent = (meta.icao || '') + ' ' + (R.PRODUCTS[moment].label || '').toUpperCase();
-    const info = $('l2-detail');
-    if (info && m) info.textContent = m.nRad + ' radials · ' + m.ng + ' gates @ ' + m.gateM + ' m · ' + Math.round(m.rangeKm * 0.621371) + ' mi range';
   }
 
   async function checkLatest(force) {
@@ -365,5 +358,5 @@
   $('l2-reload')?.addEventListener('click', () => { if (active) { busyGen = -1; checkLatest(!loadedKey); } });
   syncMomentButtons();
 
-  AWX.level2 = { activate, deactivate, refresh, setMoment, isActive: () => active };
+  AWX.level2 = { activate, deactivate, refresh, setMoment, getMoment: () => moment, isActive: () => active };
 })();

@@ -67,6 +67,7 @@ The workflow deliberately fails with a useful message if the hosted API URL is m
 | Radar | Reflectivity, super resolution, composite, velocity, hydro class, echo tops, precipitation type |
 | Playback | Recent radar history, Play, Pause, Resume, Live, frame count and time |
 | Advanced radar | NEXRAD Level II REF, VEL, CC, ZDR in a Web Worker; HRRR forecast radar and precipitation type |
+| Reading guides | Threshold scales and simulated-storm pictures for reflectivity, velocity, CC, ZDR and echo tops, in the Radar panel |
 | Storm tracker | Mark one storm frame by frame, then see its heading, speed, forecast cone, and arrival time at the city limits or a line you draw |
 | Comparison | Synchronized radar comparison and station selection |
 | Weather | NWS current observations, nearest working station fallback, city search, device location, saved startup city |
@@ -91,6 +92,18 @@ Optional overlays start off and request data when enabled. Existing automatic cu
 The motion is a least-squares straight line through the marks from the 45 minutes before the newest one. The arrival is where that line crosses the target, and the likely range is where the edges of the cone cross it. The cone is sized to hold about two in three outcomes. It widens with marking error (0.6 mile, or the scatter of the marks if larger), with the short time between marks, and with storm change over time (7.4 miles on each axis at one hour, from published cell-tracking errors). It does not know about storms turning, splitting, growing or dying. NWS warnings take priority.
 
 The constants are at the top of `public/js/wx/storm-math.js`.
+
+## Reading guides
+
+The Radar panel explains the selected product below its scale. The pictures come from one simulated storm in `public/js/wx/radar-guide-model.js`, painted with the Level II color tables. Echo top colors were read from the NWS legend.
+
+| Sign | Reflectivity | Velocity | CC | ZDR |
+| --- | --- | --- | --- | --- |
+| Tornado debris | over 30 dBZ | tight rotation, found first | check under 0.90, usual under 0.80 | near 0, adds confidence |
+| Hail over 2 inches | over 55 dBZ | not used | under 0.90 | 0 or less |
+| Hail around 1 inch | over 55 dBZ | not used | 0.93 to 0.97 | under 1 when dry, over 1 when mixed with rain |
+
+Rotation strength is half the difference between the two peaks: 30 kt for a warning in a favorable setting, 40 with debris or 50 without for a strong tornado, and 70 with confirmed debris for the highest level. Sources: the NWS Warning Decision Training Division [warning methodology](https://training.weather.gov/wdtd/courses/rac/documentation/rac-warn-method.pdf) and [echo top guide](https://vlab.noaa.gov/web/wdtd/-/xx-dbz-echo-top-e-1), the NWS [dual-pol reference](https://www.weather.gov/media/crp/DualPol_OnePager.pdf), [NWS Jackson](https://www.weather.gov/jan/dualpolupgrade-applications), and the [NSSL Doppler guide](https://nssl.noaa.gov/publications/dopplerguide/chapter4.php).
 
 ## Browser and data limits
 

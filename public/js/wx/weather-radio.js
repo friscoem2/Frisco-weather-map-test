@@ -183,11 +183,7 @@
     node.addEventListener('click', onListen);
     popupStation = station;
     // Keep Listen clear of the product button and player bar: beside them on a wide map, below on a phone.
-    const size = map.getSize(), player = document.getElementById('k-player'), wide = size.x > size.y;
-    const room = AW.isPhone?.()
-      ? { minWidth: 210, maxHeight: size.y - (wide ? 70 : 250), autoPanPaddingTopLeft: wide ? [player.offsetWidth + 8, 8] : [8, current ? 108 : 60], autoPanPaddingBottomRight: [60, wide ? 20 : player.offsetHeight + 26] }
-      : { minWidth: 240, autoPanPaddingTopLeft: size.x > 700 ? [330, 16] : [12, 160], autoPanPaddingBottomRight: [76, 16] };
-    popup = L.popup({ maxWidth: 300, ...room }).setLatLng(latlng || [station.lat, station.lng]).setContent(node).openOn(map);
+    popup = L.popup({ maxWidth: 300, ...U.popupRoom(map) }).setLatLng(latlng || [station.lat, station.lng]).setContent(node).openOn(map);
     syncButtons();
   }
 

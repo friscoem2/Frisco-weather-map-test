@@ -25,6 +25,7 @@
   let loadedKey = null;
   let gen = 0;
   let busyGen = -1;
+  let pinned = null;                    // { site, key } while a past storm is being replayed.
   let lastSampleAt = 0;
   let sampleBusy = false;
   let statusText = '', statusKind = '';
@@ -203,7 +204,8 @@
 
   // With Level II on both maps, hovering one also reads the same spot on the other.
   function hover(latlng) {
-    if (!meta || sampleBusy) return;
+    // A tap sends a mouse move too, which left a value stuck on touchscreens. They read values by tapping.
+    if (!meta || sampleBusy || window.matchMedia('(pointer: coarse)').matches) return;
     const now = performance.now();
     if (now - lastSampleAt < 80) return;
     lastSampleAt = now;
@@ -262,7 +264,7 @@
     const name = site.name;
     if (!loadedKey) setProgress(2, 'Finding newest ' + name + ' Level II volume…');
     try {
-      const res = await call('latest', { site: name });
+      const res = pinned?.site === name ? { key: pinned.key } : await call('latest', { site: name });
       if (!active() || myGen !== gen) return;
       if (!res.key) {
         hideProgress();
@@ -275,7 +277,9 @@
         return;
       }
       setProgress(4, 'Streaming ' + res.key.split('/').pop() + '…');
-      const loaded = await call('load', { key: res.key });
+      const shared = await AWX.stormScan?.exportVolume(res.key);
+      if (!active() || myGen !== gen) return;
+      const loaded = await (shared ? call('import', { volume: shared }) : call('load', { key: res.key }));
       if (!active() || myGen !== gen) return;
       meta = loaded.meta;
       loadedKey = res.key;
@@ -378,5 +382,17 @@
   $('l2-reload')?.addEventListener('click', () => { if (active()) { busyGen = -1; checkLatest(!loadedKey); } });
   syncMomentButtons();
 
-  AWX.level2 = { activate, deactivate, refresh, setMoment, syncPanel, getMoment: id => (id ? views[id] : panelView()).moment, getTime: () => meta?.volumeTime ?? null, isActive: active };
+  /** Hand the decoded volume to the storm scanner so the same file isn't downloaded twice. */
+  async function exportVolume(key) {
+    if (!worker || loadedKey !== key) return null;
+    try { return (await call('export', { key })).volume; } catch (err) { return null; }
+  }
+  /** Hold one archived volume for a site in place of the newest one. Pass null to go back to live. */
+  function pin(next) {
+    pinned = next;
+    loadedKey = null;
+    if (active()) { busyGen = -1; checkLatest(true); }
+  }
+
+  AWX.level2 = { exportVolume, pin, activate, deactivate, refresh, setMoment, syncPanel, getMoment: id => (id ? views[id] : panelView()).moment, getTime: () => meta?.volumeTime ?? null, isActive: active };
 })();

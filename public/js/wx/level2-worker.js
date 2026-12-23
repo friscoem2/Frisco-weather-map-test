@@ -4,8 +4,8 @@
  * streams it, stops downloading once the lowest sweeps are complete, and rasterises
  * viewport images for the main thread.
  */
-/* global importScripts, NexradDecode, Level2Render */
-importScripts('nexrad-decode.js', 'level2-render.js');
+/* global importScripts, NexradDecode, Level2Render, StormDetect */
+importScripts('nexrad-decode.js', 'level2-render.js', 'storm-detect.js');
 
 const S3_BASE = 'https://unidata-nexrad-level2.s3.amazonaws.com';
 const WANTED = ['REF', 'VEL', 'RHO', 'ZDR'];
@@ -134,19 +134,6 @@ async function loadVolume(key, id) {
   if (!packed.REF && !packed.VEL) throw new Error('No REF/VEL radials decoded from ' + key);
   if (!collector.site) throw new Error('Volume is missing site coordinates');
 
-  const luts = {};
-  for (const m in packed) luts[m] = Level2Render.buildLut(packed[m]);
-
-  volume = {
-    key,
-    site: collector.site,
-    vcp: collector.vcp,
-    header: parser.header,
-    keyTime: keyTime(key),
-    packed,
-    luts
-  };
-
   const moments = {};
   for (const m in packed) {
     moments[m] = {
@@ -159,8 +146,9 @@ async function loadVolume(key, id) {
       time: packed[m].time
     };
   }
-  return {
+  return useVolume({
     key,
+    packed,
     site: collector.site,
     vcp: collector.vcp,
     icao: parser.header && parser.header.icao,
@@ -170,7 +158,17 @@ async function loadVolume(key, id) {
     totalBytes: total,
     stoppedEarly,
     moments
-  };
+  });
+}
+
+/** Keep a decoded volume for drawing, sampling and scanning. Returns what the page needs to know about it. */
+function useVolume(next) {
+  const luts = {};
+  for (const m in next.packed) luts[m] = Level2Render.buildLut(next.packed[m]);
+  volume = Object.assign({}, next, { luts });
+  const meta = Object.assign({}, next);
+  delete meta.packed;
+  return meta;
 }
 
 function maskFor(moment) {
@@ -196,6 +194,21 @@ self.onmessage = async (event) => {
     if (msg.type === 'load') {
       const meta = await loadVolume(msg.key, msg.id);
       post('loaded', { id: msg.id, meta });
+      return;
+    }
+    // The map and the storm scanner each have a worker. Whichever downloads a volume first hands it to the other.
+    if (msg.type === 'export') {
+      const { luts, ...copy } = volume && volume.key === msg.key ? volume : {};
+      post('exported', { id: msg.id, volume: copy.key ? copy : null });
+      return;
+    }
+    if (msg.type === 'import') {
+      post('loaded', { id: msg.id, meta: useVolume(msg.volume) });
+      return;
+    }
+    if (msg.type === 'detect') {
+      const found = volume ? StormDetect.detect({ packed: volume.packed, site: volume.site }) : { detections: [], ms: 0 };
+      post('detected', { id: msg.id, key: volume && volume.key, site: volume && volume.site, time: volume && volume.packed.REF ? volume.packed.REF.time : null, detections: found.detections, ms: found.ms });
       return;
     }
     if (msg.type === 'render') {

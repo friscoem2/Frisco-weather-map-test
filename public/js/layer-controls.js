@@ -18,7 +18,7 @@
   }
   // The old container stays in the DOM for legacy references, outside the dashboard.
   const old=byId('hud-overlays');if(old){old.hidden=true;old.style.setProperty('display','none','important');document.body.appendChild(old);}
-  const originals=[['aircraft','Aircraft','btn-aircraft'],['citylayers','City layers',null],['stations','Radar stations','btn-dopplerstations'],['weatherradio','Weather radio','btn-weatherradio'],['rivergauges','River gauges','btn-rivergauges'],['cam','TxDOT cameras','btn-cameras']];
+  const originals=[['stormscan','Storm scan','btn-stormscan'],['aircraft','Aircraft','btn-aircraft'],['citylayers','City layers',null],['stations','Radar stations','btn-dopplerstations'],['weatherradio','Weather radio','btn-weatherradio'],['rivergauges','River gauges','btn-rivergauges'],['cam','TxDOT cameras','btn-cameras']];
   for(const [id,title,buttonId] of originals){const card=byId('hud-'+id);if(card)cards.push({id,title,card,head:byId('hud-'+id+'-head'),toggle:buttonId?byId(buttonId):null});}
   for(const item of cards){
     const {id,card,head,title}=item;
@@ -39,7 +39,7 @@
   function sync(){
     const states=window.AW?.webapp?.layerStates()||{};
     for(const item of cards){
-      const enabled=spec.some(([id])=>id===item.id)?!!window.AWX.getOverlay(item.id)?.isActive():item.id==='aircraft'?!!window.AWX.aircraft?.isActive():item.id==='weatherradio'?!!window.AWX.weatherRadio?.isActive():!!states[item.id];
+      const enabled=spec.some(([id])=>id===item.id)?!!window.AWX.getOverlay(item.id)?.isActive():item.id==='aircraft'?!!window.AWX.aircraft?.isActive():item.id==='weatherradio'?!!window.AWX.weatherRadio?.isActive():item.id==='stormscan'?!!window.AWX.stormScan?.isActive():!!states[item.id];
       if(item.toggle.classList.contains('on')!==enabled)item.toggle.classList.toggle('on',enabled);
       item.toggle.setAttribute('aria-checked',String(enabled));item.toggle.setAttribute('aria-pressed',String(enabled));
       const expanded=!item.card.classList.contains('collapsed');item.titleButton.setAttribute('aria-expanded',String(expanded));item.arrow.setAttribute('aria-expanded',String(expanded));

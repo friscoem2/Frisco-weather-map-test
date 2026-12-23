@@ -239,10 +239,18 @@
     updateOverlayBadge();
   }
 
+  /** Popup options that keep it clear of the buttons, player and cards laid over the map. */
+  function popupRoom(target) {
+    const size = target.getSize(), wide = size.x > size.y, box = target.getContainer().getBoundingClientRect(), player = document.getElementById('k-player');
+    const covered = ids => Math.max(0, ...ids.map(id => document.getElementById(id)).filter(node => node?.getClientRects().length).map(node => node.getBoundingClientRect().bottom - box.top)) + 8;
+    if (!AW.isPhone?.()) return { minWidth: 240, autoPanPaddingTopLeft: size.x > 700 ? [330, Math.max(16, covered(['scan-card']))] : [12, Math.max(160, covered(['scan-card']))], autoPanPaddingBottomRight: [76, 16] };
+    return { minWidth: 210, maxHeight: size.y - (wide ? 70 : 200), autoPanPaddingTopLeft: wide ? [player.offsetWidth + 8, 8] : [8, covered(['k-product', 'wr-player', 'scan-card'])], autoPanPaddingBottomRight: [60, wide ? 20 : player.offsetHeight + 26] };
+  }
+
   AWX.util = {
     cfg, proxyBase, esc, fetchWithTimeout, fetchJSON, fetchText, fmtTime, fmtDateTime, ago, fmtDuration,
     parseCompactUtc, loadScript, loadCss, pane, store, segmented, setStatus, drawGradientLegend,
-    onVisibilityChange, syncToggle, TZ
+    onVisibilityChange, syncToggle, popupRoom, TZ
   };
   AWX.CanvasOverlay = CanvasOverlay;
   AWX.registerOverlay = registerOverlay;

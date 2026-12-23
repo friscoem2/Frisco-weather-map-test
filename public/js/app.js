@@ -567,6 +567,7 @@ function updateMirrorCursor(source, latlng) {
 }
 
 function setSplitView(active) {
+  const center = map.getCenter(), zoom = map.getZoom();
   // A loop holds frames for one layout. Start clean in the new one.
   if (reflectivityLoopPlaying || reflectivityLoopPaused || reflectivityLoopStarting) stopReflectivityLoop(true, true);
   splitViewActive = active;
@@ -579,7 +580,8 @@ function setSplitView(active) {
   }
 
   setTimeout(() => {
-    map.invalidateSize();
+    map.invalidateSize({ pan:false });
+    map.setView(center, zoom, { animate:false });      // Keep looking at the same place in the resized map.
     refreshMapSizesSoon();
 
     if (active) {

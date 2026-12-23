@@ -227,6 +227,20 @@
       <div class="drawer-close" id="drawer-close">CLOSE</div>
     </div>
 <div id="right-stack">
+<div class="hud collapsed" id="hud-stormscan">
+  <div class="hud-head" id="hud-stormscan-head">
+    <div class="hud-title"><div class="dot"></div>STORM SCAN</div>
+    <div class="hud-tog" id="hud-stormscan-tog">▸</div>
+  </div>
+  <div class="hud-body">
+    <div class="menu-toggle-row"><button class="menu-toggle-btn" id="btn-stormscan" type="button" aria-pressed="false">TURN ON STORM SCAN</button></div>
+    <div class="wx-status" id="scan-status">—</div>
+    <ul class="wr-near scan-list" id="scan-list"></ul>
+    <div class="wx-fine">Checks each new scan from the selected radar for patterns that suggest hail, rotation or tornado debris, and outlines them. A dashed outline has shown up in only one scan so far. Uses about 1 to 4 MB per scan, with a new scan every 4 to 10 minutes.</div>
+    <button class="scan-example" id="scan-example" type="button">Try it on a past tornado</button>
+    <div class="city-layer-note">This is an automatic match, not a warning. It sees only the lowest radar beam, runs several minutes behind, can miss tornadoes and hail, and can flag storms that do nothing. Always follow NWS warnings.</div>
+  </div>
+</div>
 <div class="hud collapsed" id="hud-overlays">
   <div class="hud-head" id="hud-overlays-head">
     <div class="hud-title"><div class="dot"></div>WEATHER &amp; HAZARD OVERLAYS</div>
@@ -496,6 +510,8 @@
 <script src="./js/wx/radar-guide.js"></script>
 <script src="./js/wx/storm-math.js"></script>
 <script src="./js/wx/storm-tracker.js"></script>
+<script src="./js/wx/storm-scan-model.js"></script>
+<script src="./js/wx/storm-scan.js"></script>
 <script src="./js/pwa.js"></script>
 </body>
 </html>

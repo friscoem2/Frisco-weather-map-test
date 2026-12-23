@@ -167,7 +167,7 @@
     return {
       name:type==='level2' ? level2Products[window.AWX?.level2?.getMoment(pane)] || products.level2 : products[type] || 'Radar',
       source:type==='hrrr' ? 'HRRR'+(hour?.ms ? ' · '+shortClock(hour.ms) : hour ? ' · '+hour.hour+' h ahead' : '')
-        : [type==='level2'?'Level II':'NWS radar',['velocity','hclass','srbref','level2'].includes(type) && site,scan && shortClock(scan)].filter(Boolean).join(' · ')
+        : [type==='level2'?'Level II':'NWS radar',['velocity','hclass','srbref','level2'].includes(type) && site,scan && (Date.now()-scan>43200000?new Date(scan).toLocaleDateString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric'})+', ':'')+shortClock(scan)].filter(Boolean).join(' · ')
     };
   }
   function syncPanes() {

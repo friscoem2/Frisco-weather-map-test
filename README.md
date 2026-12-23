@@ -69,6 +69,7 @@ The workflow deliberately fails with a useful message if the hosted API URL is m
 | Advanced radar | NEXRAD Level II REF, VEL, CC, ZDR in a Web Worker; HRRR forecast radar and precipitation type |
 | Reading guides | Threshold scales and simulated-storm pictures for reflectivity, velocity, CC, ZDR and echo tops, in the Radar panel |
 | Storm tracker | Mark one storm frame by frame, then see its heading, speed, forecast cone, and arrival time at the city limits or a line you draw |
+| Storm scan | Checks each new Level II scan in the background, outlines possible hail, rotation and tornado debris, and raises a card that zooms to the pattern |
 | Comparison | Two synchronized maps, each with its own radar product: any Live, Level II or Forecast type on either side |
 | Weather | NWS current observations, nearest working station fallback, city search, device location, saved startup city |
 | Alerts | NWS warnings and watches, alert radius, map polygons, full alert details and feed status |
@@ -113,6 +114,26 @@ The Radar panel explains the selected product below its scale. The pictures come
 | Hail around 1 inch | over 55 dBZ | not used | 0.93 to 0.97 | under 1 when dry, over 1 when mixed with rain |
 
 Rotation strength is half the difference between the two peaks: 30 kt for a warning in a favorable setting, 40 with debris or 50 without for a strong tornado, and 70 with confirmed debris for the highest level. Sources: the NWS Warning Decision Training Division [warning methodology](https://training.weather.gov/wdtd/courses/rac/documentation/rac-warn-method.pdf) and [echo top guide](https://vlab.noaa.gov/web/wdtd/-/xx-dbz-echo-top-e-1), the NWS [dual-pol reference](https://www.weather.gov/media/crp/DualPol_OnePager.pdf), [NWS Jackson](https://www.weather.gov/jan/dualpolupgrade-applications), and the [NSSL Doppler guide](https://nssl.noaa.gov/publications/dopplerguide/chapter4.php).
+
+## Storm scan
+
+Turn on **Storm scan** in Layers. A second web worker asks for the newest file from the selected radar every 75 seconds while the tab is visible, downloads only the lowest beam when it changes (1 to 4 MB), and looks for three patterns. The choice is remembered on that device. If Level II is on the map, both share one download.
+
+| Pattern | Rule | Alerts |
+| --- | --- | --- |
+| Tornado debris | CC below 0.80, 35 dBZ or more, ZDR between −1.5 and 1 dB, over at least 0.75 km², within 2.5 km of rotation of 30 kt or more | At once |
+| Rotation | Counterclockwise couplet no wider than 4 km with rotational velocity of 30 kt or more, in rain, 10 to 125 km from the radar | At once from 40 kt, otherwise after a second scan |
+| Hail | 55 dBZ or more with ZDR of 1 dB or less (2 dB from 60 dBZ) and CC of 0.80 to 0.97, over at least 4 km² | At once from 60 dBZ and 8 km², otherwise after a second scan |
+
+The rotation, debris and hail values follow NWS Warning Decision Training Division guides ([warning methodology](https://training.weather.gov/wdtd/courses/rac/documentation/rac-warn-method.pdf), [hail](https://training.weather.gov/wdtd/courses/rac/documentation/infographic-hail.pdf)). The sizes, clutter checks and alert rules are this project's own. They are in `RULES` in `public/js/wx/storm-detect.js` and `confirmed` in `storm-scan-model.js`.
+
+Velocity is unfolded first, because folded velocity looks like rotation. That step agrees with Py-ART's region-based method on more than 99% of neighboring gates in every file with a storm in it.
+
+**What it was tried on.** 58 low scans from 33 archived files. It marked debris in the May 20, 2013 Moore, Oklahoma scan and in all four scans of the March 5, 2022 Winterset, Iowa tornado, plus rotation on that day's Garden Grove to Humeston tornado. It also marked 30 to 32 kt rotation in a Mississippi squall line and in Hurricane Harvey's eyewall, which were not checked against tornado reports. The other 25 files, which include winter, clear-air and mountain clutter, gave nothing. That is a small sample: treat hit and false alarm rates as unknown.
+
+**Limits.** Public files arrive after a radar finishes its full volume, so an outline is roughly 5 to 10 minutes old. Outlines disappear when the scan is over 20 minutes old. It uses one radar and one beam, which is over a mile up at 75 miles away. It cannot see small or distant tornadoes. It is not a warning system.
+
+**Replay.** **Try it on a past tornado** loads two Winterset scans. Any archived scans can be replayed, oldest first, by adding their names to the address, for example `?replay=KFWS20191021_020710,KFWS20191021_021306` for the October 20, 2019 Dallas tornado. Names come from the `unidata-nexrad-level2` public bucket.
 
 ## Comparing two radar products
 

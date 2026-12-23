@@ -373,6 +373,8 @@
           };
           this.vcp = dv.getUint16(p + 40);
         }
+      } else if (btype === 0x52 && name === 'RAD') {
+        if (p + 18 <= end) radial.nyquist = dv.getInt16(p + 16) / 100;      // m/s
       } else if (btype === 0x44 /* D */ && this.wanted.has(name)) {
         if (p + 28 > end) continue;
         const ng = dv.getUint16(p + 8);
@@ -398,7 +400,7 @@
 
     let sweep = this.sweeps.get(elevNum);
     if (!sweep) {
-      sweep = { elevNum, angleSum: 0, angleCount: 0, azSpacing, radials: [], moments: new Set(), time };
+      sweep = { elevNum, angleSum: 0, angleCount: 0, azSpacing, radials: [], moments: new Set(), nyquist: radial.nyquist || 0, time };
       this.sweeps.set(elevNum, sweep);
     }
     sweep.angleSum += elevAngle;
@@ -452,6 +454,7 @@
       scale: meta.scale,
       offset: meta.offset,
       wordSize: meta.wordSize,
+      nyquist: sweep.nyquist,
       az, azLut: lut,
       data,
       time: sweep.time

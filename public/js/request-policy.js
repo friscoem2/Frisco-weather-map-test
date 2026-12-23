@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const directFetch=window.fetch.bind(window);
-  const hosts=new Set(['api.weather.gov','opengeo.ncep.noaa.gov','mapservices.weather.noaa.gov','api.water.noaa.gov','nowcoast.noaa.gov','tigerweb.geo.census.gov']);
+  const hosts=new Set(['api.weather.gov','opengeo.ncep.noaa.gov','mapservices.weather.noaa.gov','api.water.noaa.gov','nowcoast.noaa.gov','tigerweb.geo.census.gov','icestats.weatherradio.org','transmitters.weatherradio.org']);
   function proxyUrl(input) {
     const url=new URL(input,location.href);
     const base=window.WX_CONFIG?.dataProxy;

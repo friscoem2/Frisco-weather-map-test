@@ -14,7 +14,7 @@ const sw=fs.readFileSync(path.join(publicRoot,'sw.js'),'utf8');
 for(const match of sw.matchAll(/'\.\/([^']+)'/g)){if(!fs.existsSync(path.join(publicRoot,match[1])))throw Error('Missing offline asset: '+match[1]);refs++;}
 for(const file of files.filter(file=>file.startsWith(publicRoot)&&/\.(js|css|html|json)$/.test(file))){
   const source=fs.readFileSync(file,'utf8');
-  if(/Raspberry|\bkiosk\b|\/api\/display-mode|\/home\/alexworden|systemctl|OPENSKY_CREDENTIALS|window\.CARTO_API_KEY/i.test(source))throw Error('Device code or browser credentials remain in '+path.relative(root,file));
+  if(/Raspberry(?! Island)|\bkiosk\b|\/api\/display-mode|\/home\/alexworden|systemctl|OPENSKY_CREDENTIALS|window\.CARTO_API_KEY/i.test(source))throw Error('Device code or browser credentials remain in '+path.relative(root,file));
 }
 const app=fs.readFileSync(path.join(publicRoot,'js/app.js'),'utf8');
 for(const feature of ['conus_neet_v18','conus_pcpn_typ','reflectivityLoopPaused','selectConditionsObservation','loadRiverGaugeLayer','txdotFetchSnapshot','getAlertFeatures'])if(!app.includes(feature))throw Error('Missing feature '+feature);

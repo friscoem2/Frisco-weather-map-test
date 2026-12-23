@@ -74,6 +74,7 @@ The workflow deliberately fails with a useful message if the hosted API URL is m
 | Alerts | NWS warnings and watches, alert radius, map polygons, full alert details and feed status |
 | Weather overlays | Severe risk, fronts and pressure systems, animated surface wind and jet stream, lightning, earthquakes |
 | Aircraft | OpenSky positions, filters, altitude colors, popup details, bounded query areas, paused polling in hidden tabs |
+| Weather radio | 1,035 NOAA Weather Radio transmitters with frequency, coverage and status, and live audio where a volunteer streams it |
 | Water | River gauges with flood category clustering, native stage and flow hydrographs, forecast, tables |
 | Cameras | TxDOT district selection, search, clustered pins, selected snapshots and expanded images |
 | Frisco tools | City boundaries, fire stations, fire districts, and sirens |
@@ -104,6 +105,17 @@ The Radar panel explains the selected product below its scale. The pictures come
 | Hail around 1 inch | over 55 dBZ | not used | 0.93 to 0.97 | under 1 when dry, over 1 when mixed with rain |
 
 Rotation strength is half the difference between the two peaks: 30 kt for a warning in a favorable setting, 40 with debris or 50 without for a strong tornado, and 70 with confirmed debris for the highest level. Sources: the NWS Warning Decision Training Division [warning methodology](https://training.weather.gov/wdtd/courses/rac/documentation/rac-warn-method.pdf) and [echo top guide](https://vlab.noaa.gov/web/wdtd/-/xx-dbz-echo-top-e-1), the NWS [dual-pol reference](https://www.weather.gov/media/crp/DualPol_OnePager.pdf), [NWS Jackson](https://www.weather.gov/jan/dualpolupgrade-applications), and the [NSSL Doppler guide](https://nssl.noaa.gov/publications/dopplerguide/chapter4.php).
+
+## Weather radio
+
+Turn on **Weather radio** in Layers. Green pins can be heard online; press **Listen** in the pin or in the list of stations closest to the selected city. Audio keeps playing while you use the map, and the bar under the product button stops it. One station plays at a time. A dropped stream is retried three times.
+
+| Feed | Used for | Server cache |
+| --- | --- | --- |
+| `https://transmitters.weatherradio.org/` | Location, frequency, power, counties and status | 6 hours |
+| `https://icestats.weatherradio.org/` | Which stations are streaming now | 2 minutes |
+
+Both feeds pass through `/api/upstream`. If one is unavailable, the app uses `public/stations/weather-radio.json`, saved December 22, 2026, and says so. Audio goes straight from `wxr.gwes-cdn.net` to the browser, so it uses no hosting bandwidth. Streams come from volunteers through [weatherradio.org](https://weatherradio.org/), run behind the broadcast and can stop without notice. They are not a replacement for a weather radio receiver.
 
 ## Browser and data limits
 

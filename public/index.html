@@ -388,6 +388,31 @@
     <div id="station-legend"></div>
   </div>
 </div>
+<div class="hud collapsed" id="hud-weatherradio">
+  <div class="hud-head" id="hud-weatherradio-head">
+    <div class="hud-title"><div class="dot g"></div>WEATHER RADIO</div>
+    <div class="hud-tog" id="hud-weatherradio-tog">▸</div>
+  </div>
+  <div class="hud-body">
+    <div class="menu-toggle-row"><button class="menu-toggle-btn" id="btn-weatherradio" type="button" aria-pressed="false">SHOW WEATHER RADIO</button></div>
+    <div class="wx-status" id="wr-status">—</div>
+    <div id="wr-options" hidden>
+      <div class="wx-seg" id="wr-show-row">
+        <button data-val="all" type="button">All stations</button>
+        <button data-val="live" type="button">Online only</button>
+      </div>
+      <div class="wx-key wr-key">
+        <div class="wx-key-row"><span class="wx-dot" style="background:#9ae4c1"></span>Listen online</div>
+        <div class="wx-key-row"><span class="wx-dot" style="background:#8799ad"></span>Radio only</div>
+        <div class="wx-key-row"><span class="wx-dot" style="background:#ffb454"></span>Out of service or degraded</div>
+      </div>
+      <div class="wx-fine">Tap a numbered group to zoom in. It’s green if any station in it can be heard online.</div>
+      <div class="ovl-block-title" id="wr-near-title">Closest</div>
+      <ul class="wr-near" id="wr-near"></ul>
+    </div>
+    <div class="city-layer-note">Online audio runs behind the broadcast and can drop out. Keep a real weather radio for warnings. Streams are shared by volunteers through <a href="https://weatherradio.org/" target="_blank" rel="noopener">weatherradio.org</a>.</div>
+  </div>
+</div>
 <div class="hud collapsed" id="hud-rivergauges">
   <div class="hud-head" id="hud-rivergauges-head"><div class="hud-title"><div class="dot y"></div>RIVER / FLOOD GAUGES</div><div class="hud-tog" id="hud-rivergauges-tog">▸</div></div>
   <div class="hud-body">
@@ -467,6 +492,8 @@
 <script src="./js/wx/wind.js"></script>
 <script src="./js/wx/aircraft.js"></script>
 <script src="./js/wx/hydrograph.js"></script>
+<script src="./js/wx/weather-radio-model.js"></script>
+<script src="./js/wx/weather-radio.js"></script>
 <script src="./js/webapp.js"></script>
 <script src="./js/layer-controls.js"></script>
 <script src="./js/browser-tools.js"></script>

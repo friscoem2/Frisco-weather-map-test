@@ -66,6 +66,17 @@ window.AW = Object.assign(window.AW || {}, {
   setRadarType: type => setRadarType(type),
   getSelectedStation: () => getSelectedRadarStation(),
   getCityContext: () => selectedCityContext,
+  getCityLimitLayer: () => cityLimitLayer,
+  getCompareMap: () => (splitViewActive ? compareMap : null),
+  radarLoop: {
+    available: () => !!getRadarLoopConfig(),
+    ready: () => reflectivityLoopPreloaded && (reflectivityLoopPlaying || reflectivityLoopPaused),
+    frames: () => reflectivityLoopFrames.map(frame => ({...frame})),
+    index: () => reflectivityLoopIndex,
+    show: index => showPausedRadarFrame(index),
+    load: ms => loadPausedRadarFrames(ms),
+    stop: () => stopReflectivityLoop(true, true)
+  },
   openToolsPanel: (panelId, forceOpen) => { toggleToolsDrawer(true); openStackPanel(panelId, forceOpen); },
   webapp: {
     getPlayback: () => ({playing:reflectivityLoopPlaying,paused:reflectivityLoopPaused,starting:reflectivityLoopStarting,index:reflectivityLoopIndex,total:reflectivityLoopFrames.length}),
@@ -110,6 +121,7 @@ function getSelectedRadarStation() {
 const REFLECTIVITY_LOOP_MINUTES = 35;
 const REFLECTIVITY_LOOP_MAX_FRAMES = 6;
 const REFLECTIVITY_LOOP_SPEED_MS = 700;
+const STORM_FRAME_SPACING_MS = 6*60000;
 
 let reflectivityLoopFrames = [];
 let reflectivityLoopLayer = null;
@@ -265,7 +277,7 @@ function getCompareRadarLoopConfig() {
   };
 }
 
-async function fetchRadarTimesForConfig(config, signal) {
+async function fetchRadarTimesForConfig(config, signal, spaced = false) {
   const url = `${config.capability.url}?service=WMS&version=1.3.0&request=GetCapabilities`;
   const response = await fetch(url, {cache:'no-store',signal});
   if (!response.ok) throw new Error('Radar history HTTP ' + response.status);
@@ -287,7 +299,8 @@ async function fetchRadarTimesForConfig(config, signal) {
     const step = parts ? ((Number(parts[1] || 0)*24+Number(parts[2] || 0))*3600+Number(parts[3] || 0)*60+Number(parts[4] || 0))*1000 : 0;
     const last = Date.parse(end), first = Date.parse(start);
     if (!(step > 0) || !Number.isFinite(last) || !Number.isFinite(first)) continue;
-    for (let i = REFLECTIVITY_LOOP_MAX_FRAMES-1; i >= 0; i--) {
+    const count = spaced ? Math.min(120,Math.ceil(REFLECTIVITY_LOOP_MINUTES*60000/step)+1) : REFLECTIVITY_LOOP_MAX_FRAMES;
+    for (let i = count-1; i >= 0; i--) {
       const ms = last-i*step;
       if (ms >= first) times.push(new Date(ms).toISOString());
     }
@@ -295,10 +308,23 @@ async function fetchRadarTimesForConfig(config, signal) {
   // Never invent timestamps: unsupported TIME requests can all return the same live image.
   const all = [...new Set(times.map(value=>Date.parse(value)).filter(Number.isFinite))].sort((a,b)=>a-b);
   const recent = all.filter(ms=>ms >= Date.now()-REFLECTIVITY_LOOP_MINUTES*60000);
-  const frames = (recent.length >= 2 ? recent : all).slice(-REFLECTIVITY_LOOP_MAX_FRAMES)
+  const usable = recent.length >= 2 ? recent : all;
+  const frames = (spaced ? spaceRadarTimes(usable,REFLECTIVITY_LOOP_MAX_FRAMES,STORM_FRAME_SPACING_MS) : usable.slice(-REFLECTIVITY_LOOP_MAX_FRAMES))
     .map(ms=>({ms,iso:new Date(ms).toISOString()}));
   if (frames.length < 2) throw new Error('Fewer than two advertised radar frames are available');
   return frames;
+}
+
+// Storm motion needs a longer baseline than the newest six scans. Same image budget, spread
+// across the history window on fixed clock slots so a reload returns the same frames.
+function spaceRadarTimes(times, limit, spacingMs) {
+  if (!times.length) return [];
+  const picked = [times[times.length-1]];
+  for (let slot = Math.floor(picked[0]/spacingMs)*spacingMs; picked.length < limit && slot >= times[0]-spacingMs/2; slot -= spacingMs) {
+    const ms = times.reduce((best,value)=>Math.abs(value-slot) < Math.abs(best-slot) ? value : best);
+    if (picked[0]-ms >= spacingMs/2) picked.unshift(ms);
+  }
+  return picked;
 }
 
 function makeBaseMapLayer() {
@@ -1497,7 +1523,7 @@ function updateVelStationHUD() {
   if (el&&station) el.textContent=station.name+' · '+station.label;
 }
 
-async function loadReflectivityLoopFrames(signal, session = reflectivityLoopSession) {
+async function loadReflectivityLoopFrames(signal, session = reflectivityLoopSession, spaced = false) {
   const config = getRadarLoopConfig();
   const status = document.getElementById('radar-frames');
   const label = document.getElementById('refl-loop-label');
@@ -1517,7 +1543,7 @@ async function loadReflectivityLoopFrames(signal, session = reflectivityLoopSess
     if (playBtn) playBtn.textContent = 'CANCEL';
     setReflectivityLoopLoadProgress(3, config.loadingText || 'LOADING RADAR FRAMES');
 
-    const frames = await fetchRadarTimesForConfig(config, signal);
+    const frames = await fetchRadarTimesForConfig(config, signal, spaced);
     if (signal?.aborted || session !== reflectivityLoopSession) return [];
     reflectivityLoopFrames = frames;
 
@@ -1673,12 +1699,12 @@ function clearCompareLoopCache() {
   compareLoopConfigKey = null;
 }
 
-async function loadCompareLoopFrames(signal, session = reflectivityLoopSession) {
+async function loadCompareLoopFrames(signal, session = reflectivityLoopSession, spaced = false) {
   const config = getCompareRadarLoopConfig();
   if (!config) { compareLoopFrames = []; return []; }
   compareLoopConfigKey = config.key;
   try {
-    const frames = await fetchRadarTimesForConfig(config, signal);
+    const frames = await fetchRadarTimesForConfig(config, signal, spaced);
     if (signal?.aborted || session !== reflectivityLoopSession) return [];
     compareLoopFrames = frames;
     return compareLoopFrames;
@@ -1784,9 +1810,10 @@ function showReflectivityLoopFrame(index) {
   // Once the history frame is visible, remove live radar so the loop is not noisy.
   // Live returns when the user presses LIVE or refreshes.
   hideLiveRadarLayersDuringLoop();
+  document.dispatchEvent?.(new CustomEvent('aw:radar-loop'));
 }
 
-async function startReflectivityLoop() {
+async function startReflectivityLoop(spaced = false) {
   const configAtStart = getRadarLoopConfig();
   if (!configAtStart || reflectivityLoopStarting) return;
   stopReflectivityLoop(false,true);
@@ -1802,8 +1829,8 @@ async function startReflectivityLoop() {
   setReflectivityLoopLoadProgress(2,'LOADING RADAR HISTORY');
   try {
     const [frames,splitFrames] = await Promise.all([
-      loadReflectivityLoopFrames(signal,session),
-      splitViewActive && compareMap ? loadCompareLoopFrames(signal,session) : Promise.resolve([])
+      loadReflectivityLoopFrames(signal,session,spaced),
+      splitViewActive && compareMap ? loadCompareLoopFrames(signal,session,spaced) : Promise.resolve([])
     ]);
     if (signal.aborted || session !== reflectivityLoopSession) return;
     if (frames.length < 2) throw new Error('Radar history is unavailable for this product');
@@ -1862,6 +1889,39 @@ function resumeReflectivityLoop() {
   runReflectivityLoopTimer();
 }
 
+// Hold one loaded frame on screen. Used by the storm tracker to step through the loop.
+function showPausedRadarFrame(index) {
+  if (!reflectivityLoopPreloaded || !(reflectivityLoopPlaying || reflectivityLoopPaused)) return false;
+  if (reflectivityLoopPlaying) pauseReflectivityLoop();
+  try {
+    showReflectivityLoopFrame(index);
+    if (splitViewActive && compareMap && compareLoopFrames.length) {
+      // The two panes can have different scan times, so match by clock rather than by position.
+      const ms = reflectivityLoopFrames[reflectivityLoopIndex].ms;
+      let match = 0;
+      compareLoopFrames.forEach((frame,i)=>{ if (Math.abs(frame.ms-ms) < Math.abs(compareLoopFrames[match].ms-ms)) match = i; });
+      showCompareLoopFrame(match);
+    }
+  } catch (error) {
+    console.warn('Radar frame step failed:',error);
+    stopReflectivityLoop(true,true);
+    return false;
+  }
+  document.getElementById('refl-loop-play').textContent='▶ PLAY';
+  document.getElementById('radar-frames').textContent='PAUSED';
+  document.getElementById('refl-loop-label').textContent+=' · PAUSED';
+  return true;
+}
+
+// Load a widely spaced loop and hold it on the frame nearest to `ms` (the oldest if omitted).
+async function loadPausedRadarFrames(ms) {
+  await startReflectivityLoop(true);
+  if (!reflectivityLoopPreloaded || !reflectivityLoopPlaying) return false;
+  let index = 0;
+  if (Number.isFinite(ms)) reflectivityLoopFrames.forEach((frame,i)=>{ if (Math.abs(frame.ms-ms) < Math.abs(reflectivityLoopFrames[index].ms-ms)) index = i; });
+  return showPausedRadarFrame(index);
+}
+
 function stopReflectivityLoop(restoreLive = true, clearCache = true) {
   reflectivityLoopSession++;
   reflectivityLoopController?.abort();
@@ -1899,6 +1959,7 @@ function stopReflectivityLoop(restoreLive = true, clearCache = true) {
     const frames = document.getElementById('radar-frames');
     if (frames) frames.textContent = 'NWS LIVE';
   }
+  document.dispatchEvent?.(new CustomEvent('aw:radar-loop'));
 }
 
 function setRadarType(type) {

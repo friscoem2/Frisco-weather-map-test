@@ -110,16 +110,27 @@ html.webapp-mode .k-product strong { font-size: 16px; font-weight: 600; display:
 html.webapp-mode .k-product small { display: block; margin-top: 3px; font-size: 12px; color: var(--k-muted); }
 html.webapp-mode .k-map-actions { position: fixed; right: 16px; top: calc(var(--k-head) + 16px); z-index: 900; display: flex; flex-direction: column; gap: 9px; }
 html.webapp-mode .k-square { min-width: var(--k-target); min-height: var(--k-target); border: 1px solid #334458; border-radius: 12px; background: rgba(12,19,30,.96); color: var(--k-text); display: grid; place-items: center; box-shadow: 0 3px 12px #0002; }
-html.webapp-mode .k-player { position: fixed; bottom: calc(var(--k-nav) + 12px); left: 12px; z-index: 900; width: 268px; max-width: calc(100vw - 100px); padding: 8px 10px; border: 1px solid #334458; border-radius: 14px; background: rgba(12,19,30,.97); box-shadow: 0 6px 25px #0003; }
-html.webapp-mode .k-player #refl-loop-row { display: grid !important; grid-template-columns: 100px 66px minmax(0,1fr); gap: 6px 8px; align-items: center; margin: 0; }
-html.webapp-mode .k-player .play-btn { min-height: var(--k-target); border: 1px solid #415267; border-radius: 9px; font-size: 14px; font-weight: 650; background: #243246; color: var(--k-text); padding: 6px 10px; display:flex;align-items:center;justify-content:center;gap:6px; }
-html.webapp-mode .k-player .play-btn .k-icon { width:18px;height:18px; }
-html.webapp-mode .k-player #refl-loop-live[aria-pressed="true"] { color:var(--k-accent);border-color:#598e76;background:#18342b; }
-html.webapp-mode .k-player #refl-loop-play { background: var(--k-accent); border-color: var(--k-accent); color: #102a20; }
-html.webapp-mode .k-player .tlabel { grid-column: 1 / -1; font-size: 12px; color: var(--k-text); white-space: normal; line-height: 1.4; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-html.webapp-mode .k-player .radar-status { display:none; }
-html.webapp-mode .k-player .loop-load-label { font-size: 12px; letter-spacing: 0; }
-html.webapp-mode .k-player .loop-load-track { height: 5px; }
+html.webapp-mode .k-player { position: fixed; bottom: calc(var(--k-nav) + 12px); left: 12px; z-index: 900; width: 300px; max-width: calc(100vw - 100px); padding: 10px 12px; border: 1px solid #334458; border-radius: 14px; background: rgba(12,19,30,.97); box-shadow: 0 6px 25px #0003; }
+html.webapp-mode .k-player #refl-loop-row { display: grid !important; grid-template-columns: 48px minmax(0,1fr) auto; gap: 12px; align-items: center; margin: 0; }
+html.webapp-mode .k-player .play-btn { min-height: 48px; border: 1px solid transparent; background: transparent; color: var(--k-text); padding: 0; display: flex; align-items: center; justify-content: center; }
+html.webapp-mode .k-player #refl-loop-play { width: 48px; border-radius: 50%; background: var(--k-accent); color: #102a20; font-size: 0; }
+html.webapp-mode .k-player #refl-loop-play .k-icon { width: 22px; height: 22px; stroke-width: 2.2; }
+html.webapp-mode .k-player #refl-loop-play .k-icon path { fill: currentColor; }
+html.webapp-mode .k-player #refl-loop-live { gap: 7px; min-height: 40px; padding: 0 14px; border-color: #415267; border-radius: 20px; font-size: 14px; font-weight: 600; }
+html.webapp-mode .k-player #refl-loop-live i { width: 8px; height: 8px; border-radius: 50%; background: #7d90a5; }
+html.webapp-mode .k-player #refl-loop-live[aria-pressed="true"] { color: #c6f5de; border-color: #365e4d; background: #203c35; }
+html.webapp-mode .k-player #refl-loop-live[aria-pressed="true"] i { background: var(--k-accent); }
+html.webapp-mode .k-loop-status { min-width: 0; font-variant-numeric: tabular-nums; }
+html.webapp-mode .k-loop-status strong { display: block; font-size: 15px; font-weight: 650; line-height: 1.3; }
+html.webapp-mode .k-loop-status small { display: block; font-size: 12px; line-height: 1.35; color: var(--k-muted); }
+html.webapp-mode .k-loop-status small:empty { display: none; }
+html.webapp-mode .k-dots { display: flex; gap: 6px; margin-top: 6px; }
+html.webapp-mode .k-dots[hidden] { display: none; }
+html.webapp-mode .k-dots i { width: 8px; height: 8px; border-radius: 50%; background: #45586d; }
+html.webapp-mode .k-dots i.now { background: #edf3f8; }
+html.webapp-mode .k-player .tlabel, html.webapp-mode .k-player .radar-status, html.webapp-mode .k-player .loop-load-label { display: none; }
+html.webapp-mode .k-player .loop-load-wrap { margin: 10px 0 2px; }
+html.webapp-mode .k-player .loop-load-track { height: 4px; border: 0; background: #2b3a4b; }
 html.webapp-mode .k-player .loop-load-fill { background: var(--k-accent); box-shadow: none; }
 html.webapp-mode .k-player[hidden] { display: none !important; }
 html.webapp-mode .k-backdrop { display: none; position: fixed; inset: var(--k-head) 0 var(--k-nav); z-index: 5900; background: rgba(0,0,0,.28); border: 0; }
@@ -339,42 +350,45 @@ html.webapp-mode .k-player { max-height: calc(100dvh - var(--k-head) - var(--k-n
 html.webapp-mode .k-player.has-track, html.webapp-mode body.storm-tracking .k-player { width: 340px; }
 html.webapp-mode body.storm-tracking .k-player #refl-loop-row { display: none !important; }
 html.webapp-mode body.storm-tracking #map { cursor: crosshair; }
-html.webapp-mode #storm-tracker { display: grid; gap: 8px; margin-bottom: 8px; }
-html.webapp-mode body.storm-tracking #storm-tracker { margin-bottom: 0; }
+html.webapp-mode #storm-tracker { display: grid; gap: 10px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--k-line); }
+html.webapp-mode body.storm-tracking #storm-tracker { margin: 0; padding: 0; border: 0; }
 html.webapp-mode #storm-tracker [hidden] { display: none !important; }
-html.webapp-mode #storm-tracker button, html.webapp-mode #storm-tracker select { min-height: 48px; border: 1px solid #415267; border-radius: 9px; background: #243246; color: var(--k-text); font: 600 14px/1.2 system-ui, sans-serif; padding: 6px 8px; }
-html.webapp-mode #storm-tracker .st-open { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
-html.webapp-mode #storm-tracker .st-open .k-icon { width: 20px; height: 20px; color: var(--k-accent); }
-html.webapp-mode #storm-tracker .st-panel { display: grid; gap: 8px; }
-html.webapp-mode #storm-tracker .st-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-html.webapp-mode #storm-tracker .st-head button { flex: 0 0 auto; }
-html.webapp-mode #storm-tracker #st-done, html.webapp-mode #storm-tracker .st-retry { background: var(--k-accent); border-color: var(--k-accent); color: #102a20; padding: 6px 18px; }
 html.webapp-mode #storm-tracker p { margin: 0; }
+html.webapp-mode #storm-tracker button, html.webapp-mode #storm-tracker select { min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--k-text); font: 600 14px/1.2 system-ui, sans-serif; padding: 6px 8px; }
+html.webapp-mode #storm-tracker .st-open { width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px 0; text-align: left; }
+html.webapp-mode #storm-tracker .st-open .k-icon { width: 24px; height: 24px; margin: 0 12px; color: var(--k-accent); }
+html.webapp-mode #storm-tracker .st-open .st-go { width: 18px; height: 18px; margin: 0 4px 0 auto; color: var(--k-muted); }
+html.webapp-mode #storm-tracker .st-panel, html.webapp-mode #storm-tracker .st-result { display: grid; gap: 10px; }
+html.webapp-mode #storm-tracker .st-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 html.webapp-mode #storm-tracker .st-prompt { font-size: 14px; line-height: 1.4; min-height: 2.8em; display: flex; align-items: center; }
-html.webapp-mode #storm-tracker .st-step { display: grid; grid-template-columns: 56px minmax(0,1fr) 56px; align-items: center; gap: 8px; text-align: center; }
-html.webapp-mode #storm-tracker .st-step button { min-height: 52px; display: grid; place-items: center; }
+html.webapp-mode #storm-tracker #st-done, html.webapp-mode #storm-tracker .st-retry { flex: 0 0 auto; background: var(--k-accent); color: #102a20; padding: 6px 18px; }
+html.webapp-mode #storm-tracker .st-step { display: grid; grid-template-columns: 52px minmax(0,1fr) 52px; align-items: center; gap: 8px; text-align: center; }
+html.webapp-mode #storm-tracker .st-step button { min-height: 48px; display: grid; place-items: center; background: #243246; }
 html.webapp-mode #storm-tracker .st-frame { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-html.webapp-mode #storm-tracker .st-dots { display: flex; justify-content: center; gap: 7px; margin-top: 7px; }
-html.webapp-mode #storm-tracker .st-dots i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #7d90a5; }
-html.webapp-mode #storm-tracker .st-dots i.marked { background: #ffd166; border-color: #ffd166; }
-html.webapp-mode #storm-tracker .st-dots i.now { outline: 2px solid #edf3f8; outline-offset: 2px; }
-html.webapp-mode #storm-tracker .st-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
-html.webapp-mode #storm-tracker .st-result { display: grid; gap: 8px; }
+html.webapp-mode #storm-tracker .k-dots { justify-content: center; gap: 9px; margin-top: 8px; }
+html.webapp-mode #storm-tracker .k-dots i.now { background: #45586d; outline: 2px solid #edf3f8; outline-offset: 2px; }
+html.webapp-mode #storm-tracker .k-dots i.marked { background: #ffd166; }
 html.webapp-mode #storm-tracker .st-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-html.webapp-mode #storm-tracker .st-motion { display: flex; align-items: center; gap: 9px; min-width: 0; }
+html.webapp-mode #storm-tracker .st-motion { display: flex; align-items: center; gap: 10px; min-width: 0; }
 html.webapp-mode #storm-tracker .st-motion svg { width: 24px; height: 24px; flex: 0 0 auto; fill: #fff; }
-html.webapp-mode #storm-tracker .st-motion strong { display: block; font-size: 17px; font-weight: 650; }
-html.webapp-mode #storm-tracker .st-motion small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--k-muted); }
-html.webapp-mode #storm-tracker .st-cone { flex: 0 0 auto; font-size: 12px; color: var(--k-muted); display: grid; gap: 3px; }
-html.webapp-mode #storm-tracker .st-cone select { min-height: 44px; }
+html.webapp-mode #storm-tracker .st-motion strong { display: block; font-size: 17px; font-weight: 650; line-height: 1.3; }
+html.webapp-mode #storm-tracker .st-motion small { display: block; font-size: 12px; line-height: 1.4; color: var(--k-muted); }
+html.webapp-mode #storm-tracker .st-cone { flex: 0 0 auto; color: var(--k-muted); font-weight: 500; font-size: 13px; padding: 6px 0; text-align: right; }
+html.webapp-mode #storm-tracker .st-cone option { color: #edf3f8; background: #141f2e; }
 html.webapp-mode #storm-tracker .st-arrivals { display: grid; gap: 6px; }
-html.webapp-mode #storm-tracker .st-arrival { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 10px; align-items: baseline; padding: 8px 10px; border-radius: 9px; background: #1a2738; }
-html.webapp-mode #storm-tracker .st-arrival span { font-size: 13px; color: var(--k-text); }
-html.webapp-mode #storm-tracker .st-arrival span::before { content: ''; display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 7px; vertical-align: middle; background: #00c8ff; }
+html.webapp-mode #storm-tracker .st-arrivals:empty { display: none; }
+html.webapp-mode #storm-tracker .st-arrival { padding: 8px 12px; border-radius: 9px; background: #1a2738; font-variant-numeric: tabular-nums; }
+html.webapp-mode #storm-tracker .st-arrival span, html.webapp-mode #storm-tracker .st-arrival small { font-size: 12px; line-height: 1.4; color: var(--k-muted); }
+html.webapp-mode #storm-tracker .st-arrival > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+html.webapp-mode #storm-tracker .st-arrival small { flex: 0 0 auto; }
+html.webapp-mode #storm-tracker .st-arrival span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.webapp-mode #storm-tracker .st-arrival span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: #7fe0ff; }
 html.webapp-mode #storm-tracker .st-arrival.line span::before { background: #9ae4c1; }
-html.webapp-mode #storm-tracker .st-arrival strong { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-html.webapp-mode #storm-tracker .st-arrival small { grid-column: 1 / -1; font-size: 12px; line-height: 1.35; color: var(--k-muted); font-variant-numeric: tabular-nums; }
+html.webapp-mode #storm-tracker .st-arrival strong { font-size: 18px; font-weight: 700; line-height: 1.3; }
 html.webapp-mode #storm-tracker .st-note { font-size: 12px; line-height: 1.4; color: var(--k-muted); }
+html.webapp-mode #storm-tracker .st-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-radius: 9px; background: #1c2a3b; }
+html.webapp-mode #storm-tracker .st-actions button { border-radius: 0; }
+html.webapp-mode #storm-tracker .st-actions button + button { border-left: 1px solid #0c131e; }
 .st-label { overflow: visible; }
 .st-chip { position: absolute; left: 0; top: 0; transform: translate(-50%,-50%); display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 3px 7px; border-radius: 7px; background: rgba(7,16,28,.9); color: #fff; font: 600 13px/1.25 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .st-chip.tick { font-weight: 500; font-size: 12px; padding: 2px 6px; }
@@ -390,6 +404,11 @@ html.webapp-mode #storm-tracker .st-note { font-size: 12px; line-height: 1.4; co
 @media (max-width: 620px) {
   html.webapp-mode .k-player.has-track, html.webapp-mode body.storm-tracking .k-player { width: calc(100vw - 24px); max-width: none; }
   /* While marking, a phone keeps the map in view; the full detail returns after Done. */
-  html.webapp-mode body.storm-tracking #storm-tracker .st-cone, html.webapp-mode body.storm-tracking #storm-tracker .st-arrival small { display: none; }
-  html.webapp-mode body.storm-tracking #storm-tracker .st-arrival { padding: 4px 10px; }
+  html.webapp-mode body.storm-tracking #storm-tracker .st-cone { display: none; }
+}
+/* A short screen has no room for the product button above an open tracker. Radar in the menu still changes it. */
+@media (max-height: 590px) {
+  html.webapp-mode body.storm-tracking .k-product, html.webapp-mode body.storm-tracked .k-product { display: none; }
+  /* Undo and Draw line stay reachable while the results above them scroll. */
+  html.webapp-mode body.storm-tracking #storm-tracker .st-actions { position: sticky; bottom: 0; box-shadow: 0 -6px 8px #0c131e; }
 }

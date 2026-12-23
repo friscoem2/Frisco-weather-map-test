@@ -1,4 +1,4 @@
-const CACHE='frisco-weather-webapp-v4-storm-tracker';
+const CACHE='frisco-weather-webapp-v5-player-card';
 const SHELL=[
   './','./index.html','./manifest.json','./css/styles.css','./css/webapp.css',
   './js/config.js','./js/request-policy.js','./js/viewport-wms.js','./js/point-density.js',

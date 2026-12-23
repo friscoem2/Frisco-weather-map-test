@@ -32,16 +32,16 @@
       <div class="st-head"><p class="st-prompt" id="st-prompt" role="status"></p><button type="button" id="st-done">Done</button></div>
       <div class="st-step" id="st-step">
         <button type="button" id="st-prev" aria-label="Previous frame"><svg class="k-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-        <div class="st-frame"><span id="st-frame"></span><div class="st-dots" id="st-dots" aria-hidden="true"></div></div>
+        <div class="st-frame"><span id="st-frame"></span><div class="k-dots" id="st-dots" aria-hidden="true"></div></div>
         <button type="button" id="st-next" aria-label="Next frame"><svg class="k-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
       </div>
       <button type="button" class="st-retry" id="st-retry" hidden>Try again</button>
     </div>
     <div class="st-result" id="st-result" hidden>
       <div class="st-top"><div class="st-motion" id="st-motion"></div>
-        <label class="st-cone"><span>Cone</span><select id="st-cone" aria-label="Cone length">
-          <option value="30">30 min</option><option value="60" selected>1 hour</option><option value="90">90 min</option><option value="120">2 hours</option>
-        </select></label></div>
+        <select class="st-cone" id="st-cone" aria-label="Cone length">
+          <option value="30">30 min cone</option><option value="60" selected>1 hour cone</option><option value="90">90 min cone</option><option value="120">2 hour cone</option>
+        </select></div>
       <div class="st-arrivals" id="st-arrivals"></div>
       <p class="st-note" id="st-note"></p>
     </div>
@@ -51,11 +51,11 @@
       <button type="button" id="st-reset">Clear</button>
     </div>
     <div class="st-actions" id="st-view-actions" hidden>
-      <button type="button" id="st-edit">Edit marks</button>
-      <button type="button" id="st-fit">Show all</button>
+      <button type="button" id="st-edit">Edit</button>
+      <button type="button" id="st-fit">Zoom to fit</button>
       <button type="button" id="st-clear">Clear</button>
     </div>
-    <button type="button" class="st-open" id="st-open"><svg class="k-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"/><path d="M8 16 20 9M8 16 15 4M20 9 15 4"/></svg><span>Track a storm</span></button>`;
+    <button type="button" class="st-open" id="st-open"><svg class="k-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"/><path d="M8 16 20 9M8 16 15 4M20 9 15 4"/></svg><span>Track a storm</span><svg class="k-icon st-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`;
   player.prepend(root);
   const $ = id => document.getElementById(id);
   const setText = (id, value) => { const node = $(id); if (node.textContent !== value) node.textContent = value; };
@@ -207,38 +207,41 @@
   }
   const at = minutes => track.last.ms + minutes * 60000;
 
+  // Each card reads: what is timed, the answer, and two short supporting facts on the right.
   function describe(item) {
-    const pass = item.closest && 'center passes ' + miles(item.closest.miles) + ' ' + item.closest.side + ' at ' + clock(at(item.closest.t));
+    const pass = item.closest && ['Passes ' + miles(item.closest.miles) + ' to the ' + item.closest.side, 'at ' + clock(at(item.closest.t))];
     switch (item.status) {
-      case 'hit': return [clock(at(item.eta)), relative(at(item.eta)) + ' · likely ' + (item.late === null ? clock(at(item.early)) + ' or later' : clockRange(at(item.early), at(item.late)))];
-      case 'edge': return ['Edge only', 'as early as ' + clock(at(item.early)) + ' · ' + pass];
-      case 'miss': return ['Misses', pass];
-      case 'away': return ['Moving away', 'not in the storm’s path'];
-      case 'inside': return ['Already there', 'last mark is inside'];
-      case 'far': return ['Over 3 hours', 'too far out to time'];
-      default: return ['—', ''];
+      case 'hit': return [clock(at(item.eta)), relative(at(item.eta)), item.late === null ? 'likely after ' + clock(at(item.early)) : 'likely ' + clockRange(at(item.early), at(item.late))];
+      case 'edge': return [...pass, 'cone reaches it ' + clock(at(item.early))];
+      case 'miss': return [...pass, 'outside the cone'];
+      case 'away': return ['Moving away', '', ''];
+      case 'inside': return ['Already inside', '', ''];
+      case 'far': return ['Over 3 hours away', '', ''];
+      default: return ['—', '', ''];
     }
   }
   function note() {
     if (!track) return '';
-    if (!track.steady) return 'The marks barely move, so there is no reliable heading. Check that each mark is on the same storm.';
-    if (track.mph > 90) return 'That is faster than most storms move. Check that each mark is on the same storm.';
-    if (track.scatter > 1.5) return 'The marks don’t line up well, so the cone is wider. Check each frame.';
-    if (track.count < 3 || track.spanMin < 10) return 'Mark at least 3 frames for a steadier heading and a narrower cone.';
+    if (!track.steady) return 'No reliable heading. Check that every mark is on the same storm.';
+    if (track.mph > 90) return 'Unusually fast. Check that every mark is on the same storm.';
+    if (track.scatter > 1.5) return 'The marks don’t line up, so the cone is wider. Check each one.';
+    if (track.count < 3 || track.spanMin < 10) return 'Mark 3 or more frames for a narrower cone.';
     if (tracking) return '';
-    if (Date.now() - track.last.ms > STALE_MS) return 'The newest mark is ' + span((Date.now() - track.last.ms) / 60000) + ' old. Mark a newer frame.';
-    return 'Straight-line estimate from your marks. NWS warnings take priority.';
+    if (Date.now() - track.last.ms > STALE_MS) return 'Newest mark is ' + span((Date.now() - track.last.ms) / 60000) + ' old. Edit to add a newer one.';
+    return 'Estimate only. NWS warnings take priority.';
   }
 
   function render() {
     const frames = loop.ready() ? loop.frames() : [], index = loop.index();
-    const hasTrack = !!track;
+    const hasTrack = !!track, started = marks.length > 0 || !!line;
     $('st-panel').hidden = !tracking;
     $('st-edit-actions').hidden = !tracking;
-    $('st-open').hidden = tracking || marks.length > 0;
-    $('st-view-actions').hidden = tracking || !marks.length;
-    $('st-result').hidden = !hasTrack;
-    player.classList.toggle('has-track', hasTrack);
+    $('st-open').hidden = tracking || started;
+    $('st-view-actions').hidden = tracking || !started;
+    $('st-result').hidden = !hasTrack && (tracking || !started);
+    $('st-cone').hidden = !track?.steady;
+    player.classList.toggle('has-track', started);
+    document.body.classList.toggle('storm-tracked', started);
     $('st-retry').hidden = status !== 'error';
     $('st-step').hidden = status !== 'ready';
     if (tracking) {
@@ -247,8 +250,8 @@
         : status === 'loading' ? 'Loading radar frames…'
         : status === 'error' ? 'Radar frames didn’t load.' + (marks.length ? ' Your marks are kept.' : '')
         : all ? 'Every frame is marked. Tap again to move this frame’s mark.'
-        : marks.length ? 'Tap the same part of the storm in this frame.'
-        : 'Tap the storm. Use the same part in every frame, such as its leading edge.');
+        : marks.length ? 'Tap the same spot on the storm in this frame.'
+        : 'Tap the storm’s leading edge. Use the same spot in every frame.');
       if (frames.length) {
         setText('st-frame', 'Frame ' + (index + 1) + ' of ' + frames.length + ' · ' + clock(frames[index].ms));
         $('st-dots').innerHTML = frames.map((frame, i) => '<i class="' + (markFor(frame.ms) ? 'marked' : '') + (i === index ? ' now' : '') + '"></i>').join('');
@@ -265,12 +268,17 @@
         ? arrow(track.heading) + '<div><strong>' + track.compass + ' at ' + Math.round(track.mph) + ' mph</strong><small>' + Math.round(track.heading) + '° · ' + marked + '</small></div>'
         : '<div><strong>Nearly stationary</strong><small>' + marked + '</small></div>';
       $('st-arrivals').innerHTML = arrivals.map(item => {
-        const [big, small] = describe(item);
-        return '<div class="st-arrival ' + item.kind + '"><span>' + esc(item.name) + '</span><strong>' + esc(big) + '</strong><small>' + esc(small) + '</small></div>';
+        const [big, when, range] = describe(item);
+        return '<div class="st-arrival ' + item.kind + '"><div><span>' + esc(item.name) + '</span><small>' + esc(range) + '</small></div><div><strong>' + esc(big) + '</strong><small>' + esc(when) + '</small></div></div>';
       }).join('');
-      setText('st-note', note());
-      $('st-note').hidden = !$('st-note').textContent;
+    } else if (started) {
+      $('st-motion').innerHTML = marks.length
+        ? '<div><strong>1 mark placed</strong><small>Mark another frame to see its path</small></div>'
+        : '<div><strong>Line placed</strong><small>Mark a storm to time its arrival</small></div>';
+      $('st-arrivals').innerHTML = '';
     }
+    setText('st-note', note());
+    $('st-note').hidden = !$('st-note').textContent;
     draw();
   }
 

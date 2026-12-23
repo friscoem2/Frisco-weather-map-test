@@ -83,10 +83,10 @@ Optional overlays start off and request data when enabled. Existing automatic cu
 
 ## Storm tracker
 
-1. Set the map so the storm and the area ahead of it are in view, then press **Track a storm** in the radar player. If the loaded loop covers less than 20 minutes, it loads up to six frames spaced about 6 minutes apart instead.
+1. Set the map so the storm and the area ahead of it are in view, then press **Track a storm** above the play button. If the loaded loop covers less than 20 minutes, it loads up to six frames spaced about 6 minutes apart instead.
 2. Tap the same part of the storm in each frame. The leading edge gives the arrival of the leading edge; the core gives the arrival of the core. The next frame opens after each tap, and tapping a marked frame again moves its mark.
 3. From the second mark on, the map shows the heading, the cone with clock times across it, and the arrival at the selected city's limits. **Draw line** adds a line of your own; drag its ends to adjust it.
-4. **Done** closes the marking controls and keeps the cone. Panning or zooming reloads the frames for the new view and keeps the marks.
+4. **Done** closes the marking controls and keeps the cone. **Edit** opens them again, **Zoom to fit** frames the marks and cone, and **Clear** removes everything. Panning or zooming reloads the frames for the new view and keeps the marks.
 
 The motion is a least-squares straight line through the marks from the 45 minutes before the newest one. The arrival is where that line crosses the target, and the likely range is where the edges of the cone cross it. The cone is sized to hold about two in three outcomes. It widens with marking error (0.6 mile, or the scatter of the marks if larger), with the short time between marks, and with storm change over time (7.4 miles on each axis at one hour, from published cell-tracking errors). It does not know about storms turning, splitting, growing or dying. NWS warnings take priority.
 

@@ -96,6 +96,12 @@
   move('btn-watches', byId('k-alert-options'));
   move('refl-loop-row', byId('k-player'));
   move('refl-loop-loader', byId('k-player'));
+  // One readable status beside Play. The original label stays in the page as the detailed source.
+  const loopStatus = document.createElement('div');
+  loopStatus.className = 'k-loop-status';
+  loopStatus.innerHTML = '<strong id="k-loop-title"></strong><small id="k-loop-note"></small><div class="k-dots" id="k-loop-dots" role="img"></div>';
+  byId('refl-loop-play')?.after(loopStatus);
+  if (byId('refl-loop-live')) byId('refl-loop-live').innerHTML = '<i aria-hidden="true"></i>Live';
   const radarStatus = document.querySelector('#hud-radar .radar-status');
   if (radarStatus) byId('k-player').appendChild(radarStatus);
 
@@ -237,6 +243,23 @@
     live?.classList.toggle('on',isLive);
     live?.setAttribute('aria-pressed',String(isLive));
   }
+  function describePlayback(playback, detail, clock) {
+    if (playback.starting) return {title:'Loading…',note:'',frame:-1};
+    if ((playback.playing || playback.paused) && playback.frameMs) return {title:clock(playback.frameMs),note:'',frame:playback.index};
+    if (/unavailable|stopped|retained/i.test(detail)) return {title:'Latest radar',note:'Frames didn’t load',frame:-1};
+    return {title:'Latest radar',note:playback.updatedAt?'Updated '+clock(playback.updatedAt):'',frame:-1};
+  }
+  const shortClock = ms => new Date(ms).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
+  function syncLoopStatus(playback) {
+    if (!playback) return;
+    const status=describePlayback(playback,text('refl-loop-label'),shortClock),dots=byId('k-loop-dots');
+    write('k-loop-title',status.title); write('k-loop-note',status.note);
+    const key=status.frame<0?'':status.frame+'/'+playback.total;
+    if (!dots || dots.dataset.key===key) return;
+    dots.dataset.key=key; dots.hidden=!key;
+    dots.innerHTML=key?Array.from({length:playback.total},(_,i)=>'<i'+(i===status.frame?' class="now"':'')+'></i>').join(''):'';
+    dots.setAttribute('aria-label',key?'Frame '+(status.frame+1)+' of '+playback.total:'');
+  }
   function syncSummary() {
     if (syncing) return;
     syncing = true;
@@ -255,7 +278,8 @@
       const station=window.AW?.getSelectedStation();
       write('k-product-source',(type==='hrrr'?'HRRR forecast':type==='level2'?'NEXRAD Level II':'NWS radar') + (['velocity','hclass','srbref','level2'].includes(type) && station?.id ? ' · '+station.id.toUpperCase() : ''));
       byId('k-player').hidden = !['reflectivity','srbref','composite','velocity','hclass','echotops','ptype'].includes(type);
-      syncPlaybackControls(window.AW?.webapp?.getPlayback?.());
+      const playback=window.AW?.webapp?.getPlayback?.();
+      syncPlaybackControls(playback); syncLoopStatus(playback);
       write('k-compare-label',document.body.classList.contains('split-view')?'Close comparison':'Compare radar');
       const alerts=window.AW?.webapp?.getAlerts();
       if (alerts) {

@@ -79,7 +79,7 @@ window.AW = Object.assign(window.AW || {}, {
   },
   openToolsPanel: (panelId, forceOpen) => { toggleToolsDrawer(true); openStackPanel(panelId, forceOpen); },
   webapp: {
-    getPlayback: () => ({playing:reflectivityLoopPlaying,paused:reflectivityLoopPaused,starting:reflectivityLoopStarting,index:reflectivityLoopIndex,total:reflectivityLoopFrames.length}),
+    getPlayback: () => ({playing:reflectivityLoopPlaying,paused:reflectivityLoopPaused,starting:reflectivityLoopStarting,index:reflectivityLoopIndex,total:reflectivityLoopFrames.length,frameMs:reflectivityLoopFrames[reflectivityLoopIndex]?.ms ?? null,updatedAt:radarUpdatedAt}),
     layerStates: () => ({citylayers:['cityLimits','sirens','fireStations','fireDistricts'].some(id=>layersOn[id]),stations:dopplerStationsOn,rivergauges:layersOn.riverGauges,cam:layersOn.cameras}),
     toggleCityGroup: async () => {
       const ids=['cityLimits','sirens','fireStations','fireDistricts'];
@@ -136,6 +136,7 @@ let reflectivityLoopConfigKey = null;
 let reflectivityLoopSession = 0;
 let reflectivityLoopController = null;
 let reflectivityLoopStarting = false;
+let radarUpdatedAt = null;
 
 let compareLoopFrames = [];
 let compareLoopLayerCache = new Map();
@@ -1987,6 +1988,7 @@ function setRadarType(type) {
 }
 
 function updateRadarTime(labelOnly) {
+  if (!labelOnly) radarUpdatedAt = Date.now();
   const t = new Date().toLocaleTimeString('en-US', {
     timeZone:'America/Chicago',
     hour12:false,

@@ -23,3 +23,15 @@ test('automatic refresh keeps a paused/playing frame while still updating condit
   assert.equal(radar,state==='live'?1:0);assert.equal(conditions,1);
  }
 });
+test('player status is plain language in every playback state',()=>{
+ const source=fs.readFileSync(path.resolve(__dirname,'../public/js/webapp.js'),'utf8');
+ const describe=vm.runInNewContext('('+source.match(/function describePlayback\([\s\S]*?\n  \}/)[0]+')');
+ const clock=ms=>'t'+ms,base={playing:false,paused:false,starting:false,index:0,total:0,frameMs:null,updatedAt:5};
+ const show=(state,detail='LIVE UNTIL PLAY')=>{const {title,note,frame}=describe({...base,...state},detail,clock);return [title,note,frame];};
+ assert.deepEqual(show({}),['Latest radar','Updated t5',-1]);
+ assert.deepEqual(show({updatedAt:null}),['Latest radar','',-1]);
+ assert.deepEqual(show({starting:true},'LOADING HISTORY…'),['Loading…','',-1]);
+ assert.deepEqual(show({playing:true,frameMs:9,index:2,total:6},'FRAME 3/6'),['t9','',2]);
+ assert.deepEqual(show({paused:true,frameMs:9,index:2,total:6},'FRAME 3/6 · PAUSED'),['t9','',2]);
+ assert.deepEqual(show({},'Radar history HTTP 503 · Live radar retained'),['Latest radar','Frames didn’t load',-1]);
+});

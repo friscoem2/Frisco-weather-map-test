@@ -2,6 +2,7 @@
  * hrrr.js — FUTURE radar mode.
  * HRRR simulated reflectivity (REFD) or precip-type reflectivity (REFP) tiles from the
  * Iowa Environmental Mesonet TMS, stepped hourly from F+0 to F+18.
+ * Split view can show it on both maps, each with its own product and hour.
  */
 (function () {
   'use strict';
@@ -10,7 +11,6 @@
   const AWX = window.AWX;
   const U = AWX && AWX.util;
   if (!AW || !AW.map || !U) return;
-  const map = AW.map;
 
   const IEM = 'https://mesonet.agron.iastate.edu';
   const FRAMES = [];
@@ -18,8 +18,16 @@
   const PLAY_MS = 750;
   const RUN_CHECK_MS = 10 * 60 * 1000;
 
+  const $ = id => document.getElementById(id);
+  function pad(n, w) { return String(n).padStart(w || 2, '0'); }
+
+  function makeForecast(paneId, storeKey) {
+  let map = null;
   let active = false;
-  let product = U.store.get('hrrr.product', 'REFD') === 'REFP' ? 'REFP' : 'REFD';
+  let product = U.store.get(storeKey, 'REFD') === 'REFP' ? 'REFP' : 'REFD';
+  let statusText = 'HRRR forecast radar, hourly to 18 h.', statusKind = '', playText = '▶ PLAY';
+  // The Radar panel is shared: only the forecast it is changing may write to it.
+  const inPanel = () => (AW.radarPanes?.control?.() === 'right' ? 'right' : 'left') === paneId;
   let runId = null;
   let initMs = null;
   let frameIdx = 0;
@@ -29,11 +37,8 @@
   let lastRunCheck = 0;
   let buildGen = 0;
 
-  const $ = id => document.getElementById(id);
-
-  function setStatus(text, kind) { U.setStatus($('hrrr-status'), text, kind); }
-
-  function pad(n, w) { return String(n).padStart(w || 2, '0'); }
+  function setStatus(text, kind) { statusText = text; statusKind = kind; if (inPanel()) U.setStatus($('hrrr-status'), text, kind); }
+  function setPlayText(text) { playText = text; const btn = $('hrrr-play'); if (btn && inPanel()) btn.textContent = text; }
 
   async function fetchRun() {
     try {
@@ -89,6 +94,8 @@
   }
 
   function updateLabels() {
+    document.dispatchEvent(new CustomEvent('aw:radar-product'));
+    if (!inPanel()) return;
     const lab = frameLabel(frameIdx);
     const el = $('hrrr-label');
     if (el) el.textContent = lab.short + ' · ' + lab.valid;
@@ -136,24 +143,23 @@
   async function play() {
     if (!active || playing) return;
     const myGen = buildGen;
-    const btn = $('hrrr-play');
-    if (btn) btn.textContent = 'LOADING…';
+    setPlayText('LOADING…');
     const wrap = $('hrrr-progress');
     const bar = $('hrrr-progress-bar');
-    if (wrap) wrap.classList.add('active');
+    if (wrap && inPanel()) wrap.classList.add('active');
     let loaded = 0;
     await Promise.all(FRAMES.map((_, i) => {
       const l = layerFor(i);
       if (!map.hasLayer(l)) { l.setOpacity(i === frameIdx ? 0.8 : 0); l.addTo(map); }
       return waitForLoad(l, 6000).then(() => {
         loaded++;
-        if (bar) bar.style.width = Math.round((loaded / FRAMES.length) * 100) + '%';
+        if (bar && inPanel()) bar.style.width = Math.round((loaded / FRAMES.length) * 100) + '%';
       });
     }));
     if (wrap) wrap.classList.remove('active');
     if (!active || myGen !== buildGen) return;
     playing = true;
-    if (btn) btn.textContent = '❚❚ PAUSE';
+    setPlayText('❚❚ PAUSE');
     let i = frameIdx;
     playTimer = setInterval(() => {
       i = (i + 1) % FRAMES.length;
@@ -165,14 +171,16 @@
     playing = false;
     clearInterval(playTimer);
     playTimer = null;
-    const btn = $('hrrr-play');
-    if (btn) btn.textContent = '▶ PLAY';
+    setPlayText('▶ PLAY');
     if (active && runId) show(frameIdx);
   }
 
   async function build(keepFrame) {
     const myGen = ++buildGen;
-    U.pane('hrrrPane', 255, false);
+    if (!map.getPane('hrrrPane')) {
+      const pane = map.createPane('hrrrPane');
+      pane.style.zIndex = '255'; pane.style.pointerEvents = 'none';
+    }
     runId = null;
     pause();
     clearLayers();
@@ -187,9 +195,10 @@
     setStatus((product === 'REFP' ? 'Precip-type reflectivity' : 'Simulated reflectivity (1 km AGL)') + ' · hourly F+0 to F+18', 'ok');
   }
 
-  function activate() {
+  function activate(target) {
     if (active) return;
     active = true;
+    map = target;
     syncProductButtons();
     build(false);
   }
@@ -216,24 +225,47 @@
 
   function setProduct(p) {
     product = p === 'REFP' ? 'REFP' : 'REFD';
-    U.store.set('hrrr.product', product);
+    U.store.set(storeKey, product);
     syncProductButtons();
     if (active) build(true);
   }
 
   function syncProductButtons() {
+    if (!inPanel()) return;
     document.querySelectorAll('#hrrr-product-row [data-val]').forEach(b => b.classList.toggle('on', b.getAttribute('data-val') === product));
   }
 
-  $('hrrr-play')?.addEventListener('click', () => { if (playing) pause(); else play(); });
-  $('hrrr-slider')?.addEventListener('input', e => {
-    if (playing) pause();
-    show(Number(e.target.value) || 0);
-  });
-  document.querySelectorAll('#hrrr-product-row [data-val]').forEach(b => b.addEventListener('click', () => setProduct(b.getAttribute('data-val'))));
+  function syncPanel() {
+    if (!inPanel()) return;
+    syncProductButtons();
+    setPlayText(playText);
+    $('hrrr-progress')?.classList.toggle('active', playText === 'LOADING…');
+    U.setStatus($('hrrr-status'), statusText, statusKind);
+    updateLabels();
+  }
+  function toggle() { if (playing) pause(); else play(); }
+  function seek(i) { if (playing) pause(); show(i); }
+
+  const getFrame = () => ({ hour: FRAMES[frameIdx] / 60, ms: initMs != null ? initMs + FRAMES[frameIdx] * 60000 : null });
+  return { activate, deactivate, refresh, setProduct, syncPanel, toggle, seek, getFrame, isActive: () => active };
+  }
+
+  const forecasts = { left: makeForecast('left', 'hrrr.product'), right: makeForecast('right', 'hrrr.product.right') };
+  const inPanel = () => forecasts[AW.radarPanes?.control?.() === 'right' ? 'right' : 'left'];
+  $('hrrr-play')?.addEventListener('click', () => inPanel().toggle());
+  $('hrrr-slider')?.addEventListener('input', e => inPanel().seek(Number(e.target.value) || 0));
+  document.querySelectorAll('#hrrr-product-row [data-val]').forEach(b => b.addEventListener('click', () => inPanel().setProduct(b.getAttribute('data-val'))));
   const slider = $('hrrr-slider');
   if (slider) { slider.min = '0'; slider.max = String(FRAMES.length - 1); slider.step = '1'; slider.value = '0'; }
-  syncProductButtons();
+  inPanel().syncPanel();
 
-  AWX.hrrr = { activate, deactivate, refresh, setProduct, isActive: () => active };
+  AWX.hrrr = {
+    activate: (id = 'left', map = AW.map) => forecasts[id].activate(map),
+    deactivate: (id = 'left') => forecasts[id].deactivate(),
+    refresh: force => Promise.all(Object.values(forecasts).map(f => f.refresh(force))),
+    setProduct: p => inPanel().setProduct(p),
+    syncPanel: () => inPanel().syncPanel(),
+    getFrame: id => forecasts[id].getFrame(),
+    isActive: () => Object.values(forecasts).some(f => f.isActive())
+  };
 })();

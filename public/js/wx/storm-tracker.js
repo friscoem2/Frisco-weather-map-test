@@ -44,6 +44,7 @@
         </select></div>
       <div class="st-arrivals" id="st-arrivals"></div>
       <p class="st-note" id="st-note"></p>
+      <button type="button" class="st-more" id="st-more" aria-expanded="false" aria-label="Track details"><svg class="k-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button>
     </div>
     <div class="st-actions" id="st-edit-actions" hidden>
       <button type="button" id="st-undo">Undo</button>
@@ -55,7 +56,7 @@
       <button type="button" id="st-fit">Zoom to fit</button>
       <button type="button" id="st-clear">Clear</button>
     </div>
-    <button type="button" class="st-open" id="st-open"><svg class="k-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"/><path d="M8 16 20 9M8 16 15 4M20 9 15 4"/></svg><span>Track a storm</span><svg class="k-icon st-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`;
+    <button type="button" class="st-open" id="st-open" aria-label="Track a storm"><svg class="k-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"/><path d="M8 16 20 9M8 16 15 4M20 9 15 4"/></svg><span>Track<b> a storm</b></span><svg class="k-icon st-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`;
   player.prepend(root);
   const $ = id => document.getElementById(id);
   const setText = (id, value) => { const node = $(id); if (node.textContent !== value) node.textContent = value; };
@@ -231,15 +232,24 @@
     return 'Estimate only. NWS warnings take priority.';
   }
 
+  // Phones show the result on one line. Tapping it opens the likely range, cone length and actions.
+  function expand(open) {
+    root.classList.toggle('open', open);
+    $('st-more').setAttribute('aria-expanded', String(open));
+  }
+
   function render() {
     const frames = loop.ready() ? loop.frames() : [], index = loop.index();
     const hasTrack = !!track, started = marks.length > 0 || !!line;
     $('st-panel').hidden = !tracking;
     $('st-edit-actions').hidden = !tracking;
-    $('st-open').hidden = tracking || started;
+    // Marking needs recent frames on the main map, which Level II and Forecast don't have.
+    $('st-open').hidden = tracking || started || !loop.available();
+    $('st-edit').disabled = !loop.available();
     $('st-view-actions').hidden = tracking || !started;
     $('st-result').hidden = !hasTrack && (tracking || !started);
     $('st-cone').hidden = !track?.steady;
+    if (tracking || !started) expand(false);
     player.classList.toggle('has-track', started);
     document.body.classList.toggle('storm-tracked', started);
     $('st-retry').hidden = status !== 'error';
@@ -412,10 +422,15 @@
     else lineDraft = [];
     render();
   });
+  $('st-result').addEventListener('click', event => {
+    if (tracking || !AW.isPhone?.() || event.target.closest('select')) return;
+    expand(!root.classList.contains('open'));
+  });
   $('st-cone').addEventListener('change', event => { coneMinutes = Number(event.target.value); render(); });
   $('st-fit').addEventListener('click', () => {
     const points = [...marks, ...(line || []), ...(track?.steady ? M.conePolygon(track, coneMinutes) : [])];
     if (!points.length) return;
+    if (AW.isPhone?.()) expand(false);          // Show the map it just framed.
     // Keep the result clear of the player: beside it on a wide map, above it on a phone.
     const card = player.getBoundingClientRect(), area = box.getBoundingClientRect();
     const beside = card.right < area.width * 0.6;
@@ -433,6 +448,7 @@
       else if (!tracking && marks.length) draw();
     }, 0);
   });
+  document.addEventListener('aw:radar-product', () => { if (!tracking) render(); });
   map.on('movestart', () => { if (tracking) { loadToken++; clearTimeout(reloadTimer); status = 'loading'; } });
   map.on('zoomend', () => { if (marks.length || line) draw(); });
   map.on('moveend', () => { if (tracking && !loop.ready()) queueLoad(); });

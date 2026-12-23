@@ -32,6 +32,7 @@ test('player status is plain language in every playback state',()=>{
  assert.deepEqual(show({updatedAt:null}),['Latest radar','',-1]);
  assert.deepEqual(show({starting:true},'LOADING HISTORY…'),['Loading…','',-1]);
  assert.deepEqual(show({playing:true,frameMs:9,index:2,total:6},'FRAME 3/6'),['t9','',2]);
+ assert.equal(describe({...base,playing:true,frameMs:9},'',clock,'Right map only').note,'Right map only');
  assert.deepEqual(show({paused:true,frameMs:9,index:2,total:6},'FRAME 3/6 · PAUSED'),['t9','',2]);
  assert.deepEqual(show({},'Radar history HTTP 503 · Live radar retained'),['Latest radar','Frames didn’t load',-1]);
 });

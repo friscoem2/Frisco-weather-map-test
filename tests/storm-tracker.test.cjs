@@ -103,7 +103,7 @@ test('stepping holds one frame, matches the split pane by time, and never runs w
     function showReflectivityLoopFrame(i){reflectivityLoopIndex=i;shown.push('main'+i);}
     function showCompareLoopFrame(i){shown.push('split'+i);}
     function stopReflectivityLoop(){reflectivityLoopPreloaded=false;}
-  `+extract('showPausedRadarFrame'),run);
+  `+extract('compareFrameIndexFor')+'\n'+extract('showPausedRadarFrame'),run);
   assert.equal(vm.runInContext('showPausedRadarFrame(2)',run),true);
   assert.deepEqual(shown,['main2','split1']);
   assert.equal(vm.runInContext('reflectivityLoopPaused&&!reflectivityLoopPlaying',run),true);

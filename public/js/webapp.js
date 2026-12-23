@@ -41,6 +41,9 @@
     <button class="k-product" id="k-product" type="button" aria-label="Choose radar product">
       ${icon('radar')}<span><strong id="k-product-name">Base reflectivity</strong><small id="k-product-source">NWS radar</small></span>${icon('chevron')}
     </button>
+    <button class="k-product right" id="k-product-right" type="button" aria-label="Choose radar product for the second map" hidden>
+      ${icon('radar')}<span><strong id="k-product-right-name"></strong><small id="k-product-right-source"></small></span>${icon('chevron')}
+    </button>
     <div class="k-map-actions" role="group" aria-label="Map navigation">
       <button class="k-square" id="k-zoom-in" type="button" aria-label="Zoom in">${icon('plus')}</button>
       <button class="k-square" id="k-zoom-out" type="button" aria-label="Zoom out">${icon('minus')}</button>
@@ -54,7 +57,7 @@
         <button class="k-square k-sheet-close" id="k-sheet-close" type="button" aria-label="Close panel">${icon('close')}</button>
       </div>
       <div class="k-sheet-body" id="k-sheet-body">
-        <div class="k-page" data-k-page="radar" hidden><p class="k-note" id="k-radar-explanation">Choose a product here. Play and Live stay on the map.</p></div>
+        <div class="k-page" data-k-page="radar" hidden><div class="k-pane-switch" id="k-pane-switch" role="group" aria-label="Map to change" hidden><button type="button" data-k-pane="left"><span id="k-pane-left"></span><small id="k-pane-left-product"></small></button><button type="button" data-k-pane="right"><span id="k-pane-right"></span><small id="k-pane-right-product"></small></button></div><p class="k-note" id="k-radar-explanation">Choose a product here. Play and Live stay on the map.</p></div>
         <div class="k-page" data-k-page="layers" hidden><p class="k-note">Tap a group to expand it. Highlighted buttons are on.</p></div>
         <div class="k-page" data-k-page="weather" hidden></div>
         <div class="k-page" data-k-page="alerts" hidden>
@@ -69,7 +72,7 @@
             <button class="k-menu-tile" type="button" id="k-refresh">${icon('refresh')}<span id="k-refresh-label">Refresh weather</span></button>
           </div>
           <div class="k-section-title">About this view</div>
-          <p class="k-note">Built for the touchscreen. Drag the map to pan, pinch to zoom, or use the + and − buttons. All secondary controls are in these panels.</p>
+          <p class="k-note">Built for the touchscreen. Drag the map to pan, pinch to zoom<span class="k-zoom-hint">, or use the + and − buttons</span>. All secondary controls are in these panels.</p>
           <p class="k-note" id="k-network-note">Weather feeds require an internet connection.</p>
         </div>
         <div class="k-page" data-k-page="location" hidden><p class="k-note">Search a city, or use device location if your browser allows it. Save a startup city in Map settings.</p></div>
@@ -137,15 +140,54 @@
     location:['Change location','Search another city'],
     settings:['Map settings','Make the map work for you']
   };
+  // One media query decides what counts as a phone: the one on the stylesheet link in index.html.
+  const phone = window.matchMedia(byId('phone-css')?.media || 'not all');
+  if (window.AW) window.AW.isPhone = () => phone.matches;
   let activePage = 'map';
   let lastTrigger = null;
   let syncing = false;
   const sheet = byId('webapp-sheet');
   const nav = root.querySelector('.k-nav');
-  const mapControls = [root.querySelector('.k-map-actions'), byId('k-product'), byId('k-player'), root.querySelector('.k-header')];
+  const mapControls = [root.querySelector('.k-map-actions'), byId('k-product'), byId('k-product-right'), byId('k-player'), root.querySelector('.k-header')];
   ['city-search-input','set-my-city-input','cam-search'].forEach(id => {
     const field=byId(id); if(field)field.setAttribute('aria-label',{'city-search-input':'City and state','set-my-city-input':'Startup city and state','cam-search':'Search cameras'}[id]);
   });
+
+  // Split view: each map has its own radar product, and the Radar panel changes one map at a time.
+  const panes = window.AW?.radarPanes;
+  const stacked = window.matchMedia('(max-aspect-ratio: 1/1)');
+  const paneName = pane => (stacked.matches ? {left:'Top map',right:'Bottom map'} : {left:'Left map',right:'Right map'})[pane];
+  const products={reflectivity:'Base reflectivity',srbref:'Super-resolution',composite:'Composite reflectivity',velocity:'Velocity',hclass:'Hydro class',echotops:'Echo tops',ptype:'Precipitation type',level2:'Level II radar',hrrr:'Forecast radar'};
+  const level2Products={REF:'Reflectivity',VEL:'Velocity',RHO:'Correlation coefficient',ZDR:'Differential reflectivity'};
+  const loopTypes=['reflectivity','srbref','composite','velocity','hclass','echotops','ptype'];
+  function describePane(pane) {
+    const type=panes?.type(pane) || 'reflectivity', site=window.AW?.getSelectedStation()?.id?.toUpperCase();
+    // Level II and Forecast are not on the player's clock, so their button carries the time.
+    const scan=type==='level2'?window.AWX?.level2?.getTime():null, hour=type==='hrrr'?window.AWX?.hrrr?.getFrame(pane):null;
+    return {
+      name:type==='level2' ? level2Products[window.AWX?.level2?.getMoment(pane)] || products.level2 : products[type] || 'Radar',
+      source:type==='hrrr' ? 'HRRR'+(hour?.ms ? ' · '+shortClock(hour.ms) : hour ? ' · '+hour.hour+' h ahead' : '')
+        : [type==='level2'?'Level II':'NWS radar',['velocity','hclass','srbref','level2'].includes(type) && site,scan && shortClock(scan)].filter(Boolean).join(' · ')
+    };
+  }
+  function syncPanes() {
+    const split=!!panes?.split(), control=panes?.control() || 'left', radarOpen=activePage==='radar';
+    document.body.dataset.kPane=control;
+    document.body.classList.toggle('k-radar-open',radarOpen);
+    byId('k-product-right').hidden=!split;
+    byId('k-pane-switch').hidden=!split;
+    for (const pane of ['left','right']) {
+      const {name,source}=describePane(pane), id=pane==='left'?'k-product':'k-product-right';
+      write(id+'-name',name); write(id+'-source',source);
+      write('k-pane-'+pane,paneName(pane)); write('k-pane-'+pane+'-product',name);
+      byId(id).setAttribute('aria-label',(split?paneName(pane)+' radar product: ':'Radar product: ')+name+'. Change');
+      byId('k-pane-switch').querySelector('[data-k-pane="'+pane+'"]').classList.toggle('on',pane===control);
+    }
+    if (radarOpen) {
+      write('k-sheet-title',split?paneName(control):metadata.radar[0]);
+      write('k-sheet-subtitle',split?'Choose the radar for this map':metadata.radar[1]);
+    }
+  }
 
   function setPage(name, trigger) {
     if (name !== 'map' && !metadata[name]) return;
@@ -154,6 +196,7 @@
     activePage = name;
     document.body.classList.toggle('k-sheet-open',open);
     sheet.inert = !open;
+    sheet.classList.remove('tall');
     sheet.setAttribute('aria-hidden',String(!open));
     mapControls.forEach(node => { if (node) node.inert = open; });
     ['map','compare-map'].forEach(id => { if (byId(id)) byId(id).inert = open; });
@@ -190,8 +233,19 @@
   });
   byId('k-place').addEventListener('click',event => { event.stopPropagation(); setPage('location',event.currentTarget); });
   byId('k-header-weather').addEventListener('click',event => { event.stopPropagation(); setPage('weather',event.currentTarget); });
-  byId('k-product').addEventListener('click',event => { event.stopPropagation(); setPage('radar',event.currentTarget); });
+  const openPane = pane => event => { event.stopPropagation(); panes?.setControl(pane); setPage('radar',event.currentTarget); };
+  byId('k-product').addEventListener('click',openPane('left'));
+  byId('k-product-right').addEventListener('click',openPane('right'));
+  byId('k-pane-switch').addEventListener('click',event => {
+    const button=event.target.closest('[data-k-pane]');
+    if (!button) return;
+    panes?.setControl(button.dataset.kPane);
+    byId('k-sheet-body').scrollTop=0;
+    syncSummary();
+  });
   byId('k-sheet-close').addEventListener('click',() => setPage('map'));
+  // On a phone the Radar panel opens over part of the map, then grows once you scroll into it.
+  byId('k-sheet-body').addEventListener('scroll',event => { if (event.currentTarget.scrollTop > 24) sheet.classList.add('tall'); },{passive:true});
   byId('k-backdrop').addEventListener('click',() => setPage('map'));
   byId('k-zoom-in').addEventListener('click',() => window.AW?.map?.zoomIn());
   byId('k-zoom-out').addEventListener('click',() => window.AW?.map?.zoomOut());
@@ -243,16 +297,16 @@
     live?.classList.toggle('on',isLive);
     live?.setAttribute('aria-pressed',String(isLive));
   }
-  function describePlayback(playback, detail, clock) {
+  function describePlayback(playback, detail, clock, only = '') {
     if (playback.starting) return {title:'Loading…',note:'',frame:-1};
-    if ((playback.playing || playback.paused) && playback.frameMs) return {title:clock(playback.frameMs),note:'',frame:playback.index};
+    if ((playback.playing || playback.paused) && playback.frameMs) return {title:clock(playback.frameMs),note:only,frame:playback.index};
     if (/unavailable|stopped|retained/i.test(detail)) return {title:'Latest radar',note:'Frames didn’t load',frame:-1};
     return {title:'Latest radar',note:playback.updatedAt?'Updated '+clock(playback.updatedAt):'',frame:-1};
   }
   const shortClock = ms => new Date(ms).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
   function syncLoopStatus(playback) {
     if (!playback) return;
-    const status=describePlayback(playback,text('refl-loop-label'),shortClock),dots=byId('k-loop-dots');
+    const status=describePlayback(playback,text('refl-loop-label'),shortClock,playback.only?paneName(playback.only)+' only':''),dots=byId('k-loop-dots');
     write('k-loop-title',status.title); write('k-loop-note',status.note);
     const key=status.frame<0?'':status.frame+'/'+playback.total;
     if (!dots || dots.dataset.key===key) return;
@@ -270,14 +324,11 @@
       const description=text('c-desc').split(' · SRC:')[0];
       const sentence=description.toLowerCase().replace(/(^|[.!?]\s+)[a-z]/g,c=>c.toUpperCase());
       write('k-weather-caption',sentence || 'Conditions unavailable');
-      const type=window.AW?.getRadarType() || 'reflectivity';
-      const products={reflectivity:'Base reflectivity',srbref:'Super-resolution',composite:'Composite reflectivity',velocity:'Velocity',hclass:'Hydro class',echotops:'Echo tops',ptype:'Precipitation type',level2:'Level II radar',hrrr:'Forecast radar'};
-      write('k-product-name',products[type] || 'Radar');
+      syncPanes();
+      const type=panes?.type() || 'reflectivity';
       const explanations={reflectivity:'Precipitation intensity. Play animates recent radar; Live returns to the latest view.',srbref:'A more detailed view from the selected radar station. Tap a station on the map to change it.',composite:'The strongest radar returns across multiple heights. Useful for the broader storm picture.',velocity:'Motion toward and away from the selected radar station. Tap a station on the map to change it.',hclass:'Radar estimates of precipitation and other particles. Use Inspect to identify a color on the map.',echotops:'Estimated height of radar echoes, useful for seeing taller storm cells.',ptype:'Estimated precipitation type. Open the legend below to interpret the colors.',level2:'Detailed NEXRAD data from the selected station. Initial downloads can take longer.',hrrr:'A model forecast, not observed radar. Use the hour slider to look ahead.'};
       write('k-radar-explanation',explanations[type] || 'Choose a radar product.');
-      const station=window.AW?.getSelectedStation();
-      write('k-product-source',(type==='hrrr'?'HRRR forecast':type==='level2'?'NEXRAD Level II':'NWS radar') + (['velocity','hclass','srbref','level2'].includes(type) && station?.id ? ' · '+station.id.toUpperCase() : ''));
-      byId('k-player').hidden = !['reflectivity','srbref','composite','velocity','hclass','echotops','ptype'].includes(type);
+      byId('k-player').hidden = !(loopTypes.includes(panes?.type('left') || 'reflectivity') || (panes?.split() && loopTypes.includes(panes.type('right'))));
       const playback=window.AW?.webapp?.getPlayback?.();
       syncPlaybackControls(playback); syncLoopStatus(playback);
       write('k-compare-label',document.body.classList.contains('split-view')?'Close comparison':'Compare radar');
@@ -309,6 +360,8 @@
   const observer=new MutationObserver(updateSoon);
   watchedIds.forEach(id=>{ if(byId(id))observer.observe(byId(id),{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']}); });
   document.addEventListener('aw:alertschange',updateSoon);
+  document.addEventListener('aw:radar-product',updateSoon);
+  stacked.addEventListener?.('change',updateSoon);
   document.addEventListener('aw:focus-map',()=>setPage('map'));
   const updateClock=()=>{
     const now=new Date();
@@ -318,6 +371,8 @@
   const networkNote=()=>write('k-network-note',navigator.onLine?'Weather feeds require an internet connection.':'This browser is offline. Weather and radar may be out of date.');
   window.addEventListener('online',networkNote); window.addEventListener('offline',networkNote);
   window.addEventListener('resize',()=>window.AW?.map?.invalidateSize({pan:false}));
+  // The phone layout docks the player to the menu and keeps map credits and popups above it.
+  if (window.ResizeObserver) new ResizeObserver(()=>document.documentElement.style.setProperty('--k-player-h',byId('k-player').offsetHeight+'px')).observe(byId('k-player'));
   window.AW?.map?.on('zoomend',()=>{
     byId('k-zoom-in').disabled=window.AW.map.getZoom()>=window.AW.map.getMaxZoom();
     byId('k-zoom-out').disabled=window.AW.map.getZoom()<=window.AW.map.getMinZoom();

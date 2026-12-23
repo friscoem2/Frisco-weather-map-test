@@ -110,7 +110,7 @@ function loopFixture(options={}) {
   const names=['makeTimedRadarLayer','formatRadarFrameTime','waitForLayerReady','preloadRadarFrameSet',
     'loadReflectivityLoopFrames','loadCompareLoopFrames','preloadReflectivityLoopLayers','preloadCompareLoopLayers',
     'clearReflectivityLoopCache','clearCompareLoopCache','setReflectivityLoopLoadProgress','hideReflectivityLoopLoadProgress',
-    'hideLiveRadarLayersDuringLoop','hideLiveCompareLayersDuringLoop','showReflectivityLoopFrame','showCompareLoopFrame',
+    'hideLiveRadarLayersDuringLoop','hideLiveCompareLayersDuringLoop','showReflectivityLoopFrame','compareFrameIndexFor','showCompareLoopFrame',
     'startReflectivityLoop','stopReflectivityLoop','runReflectivityLoopTimer','pauseReflectivityLoop','resumeReflectivityLoop'];
   vm.runInContext(names.map(extract).join('\n'),env.context);
   const movement=source.match(/map\.on\('movestart', \(\) => \{[\s\S]*?\n\}\);/);

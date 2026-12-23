@@ -2,6 +2,7 @@
  * level2.js — main-thread controller for the LEVEL II radar mode.
  * Decoding and rasterising happen in level2-worker.js; this file manages the map image,
  * the radar panel controls, auto-update, and the cursor readout.
+ * Split view can show it on both maps. They share one downloaded volume and differ only by product.
  */
 (function () {
   'use strict';
@@ -11,7 +12,6 @@
   const U = AWX && AWX.util;
   const R = window.Level2Render;
   if (!AW || !AW.map || !U || !R) return;
-  const map = AW.map;
 
   const MOMENTS = ['REF', 'VEL', 'RHO', 'ZDR'];
   const MAX_PIXELS = 3200000;
@@ -19,25 +19,34 @@
   let worker = null;
   let reqSeq = 0;
   const pending = new Map();
-  let active = false;
+  const active = () => Object.values(views).some(v => v.on);
   let site = null;
-  let moment = MOMENTS.includes(U.store.get('l2.moment', 'REF')) ? U.store.get('l2.moment', 'REF') : 'REF';
   let meta = null;
   let loadedKey = null;
   let gen = 0;
   let busyGen = -1;
-  let canvas = null;
-  let overlay = null;
-  let renderInFlight = false;
-  let renderDirty = false;
-  let moveTimer = null;
-  let readoutEl = null;
-  let sampleBusy = false;
   let lastSampleAt = 0;
+  let sampleBusy = false;
+  let statusText = '', statusKind = '';
+
+  const storeKey = id => id === 'right' ? 'l2.moment.right' : 'l2.moment';
+  function makeView(id, fallback) {
+    const saved = U.store.get(storeKey(id), fallback);
+    const v = { id, map: null, on: false, moment: MOMENTS.includes(saved) ? saved : fallback, canvas: null, overlay: null, inFlight: false, dirty: false, timer: null, readout: null };
+    v.onMove = () => { clearTimeout(v.timer); v.timer = setTimeout(() => requestRender(v), 90); };
+    v.onHover = e => hover(e.latlng);
+    v.onLeave = hideReadouts;
+    v.onTap = e => tap(v, e);
+    return v;
+  }
+  const views = { left: makeView('left', 'REF'), right: makeView('right', 'VEL') };
+  const shown = () => Object.values(views).filter(v => v.on);
+  // The Radar panel is shared: it always describes the map it is changing.
+  const panelView = () => views[AW.radarPanes?.control?.() === 'right' ? 'right' : 'left'];
 
   const $ = id => document.getElementById(id);
 
-  function setStatus(text, kind) { U.setStatus($('l2-status'), text, kind); }
+  function setStatus(text, kind) { statusText = text; statusKind = kind; U.setStatus($('l2-status'), text, kind); }
 
   function setProgress(pct, text) {
     const wrap = $('l2-progress');
@@ -94,7 +103,7 @@
   }
 
   function drawLegend() {
-    const prod = R.PRODUCTS[moment];
+    const prod = R.PRODUCTS[panelView().moment];
     const name = $('l2-product-name');
     if (name) name.textContent = prod.label.toUpperCase();
     // radar-guide.js draws the threshold scale and the reading guide for this product.
@@ -102,17 +111,16 @@
   }
 
   function syncMomentButtons() {
-    document.querySelectorAll('#l2-moment-row [data-val]').forEach(b => b.classList.toggle('on', b.getAttribute('data-val') === moment));
+    document.querySelectorAll('#l2-moment-row [data-val]').forEach(b => b.classList.toggle('on', b.getAttribute('data-val') === panelView().moment));
   }
 
-  function removeOverlay() {
-    if (overlay) {
-      try { map.removeLayer(overlay); } catch (e) { /* ignore */ }
-      overlay = null;
-    }
+  function removeOverlay(v) {
+    if (!v.overlay) return;
+    try { v.map.removeLayer(v.overlay); } catch (e) { /* ignore */ }
+    v.overlay = null;
   }
 
-  function viewportRequest() {
+  function viewportRequest(map) {
     const size = map.getSize();
     const zoom = map.getZoom();
     const pb = map.getPixelBounds();
@@ -132,46 +140,40 @@
     };
   }
 
-  function requestRender() {
-    if (!active || !meta) return;
-    if (renderInFlight) { renderDirty = true; return; }
-    renderInFlight = true;
-    const req = viewportRequest();
-    const myGen = gen;
-    call('render', Object.assign({ moment }, req))
-      .then(msg => { if (active && myGen === gen) paint(msg); })
+  function requestRender(v) {
+    if (!v.on || !meta) return;
+    if (v.inFlight) { v.dirty = true; return; }
+    v.inFlight = true;
+    const myGen = gen, moment = v.moment;
+    call('render', Object.assign({ moment }, viewportRequest(v.map)))
+      .then(msg => { if (v.on && myGen === gen && moment === v.moment) paint(v, msg); })
       .catch(err => { if (err.name !== 'AbortError') console.warn('Level II render failed', err); })
       .finally(() => {
-        renderInFlight = false;
-        if (renderDirty) { renderDirty = false; requestRender(); }
+        v.inFlight = false;
+        if (v.dirty) { v.dirty = false; requestRender(v); }
       });
   }
 
-  function paint(msg) {
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.className = 'l2-canvas';
+  function paint(v, msg) {
+    if (!v.canvas) {
+      v.canvas = document.createElement('canvas');
+      v.canvas.className = 'l2-canvas';
     }
-    canvas.width = msg.width;
-    canvas.height = msg.height;
-    const ctx = canvas.getContext('2d');
+    v.canvas.width = msg.width;
+    v.canvas.height = msg.height;
+    const ctx = v.canvas.getContext('2d');
     ctx.putImageData(new ImageData(new Uint8ClampedArray(msg.buffer), msg.width, msg.height), 0, 0);
     const bounds = L.latLngBounds([msg.bounds.south, msg.bounds.west], [msg.bounds.north, msg.bounds.east]);
-    if (!overlay) {
-      overlay = new AWX.CanvasOverlay(canvas, bounds, { pane: 'l2Pane', opacity: 0.92, interactive: false });
-      overlay.addTo(map);
+    if (!v.overlay) {
+      v.overlay = new AWX.CanvasOverlay(v.canvas, bounds, { pane: 'l2Pane', opacity: 0.92, interactive: false });
+      v.overlay.addTo(v.map);
     } else {
-      overlay.setBounds(bounds);
+      v.overlay.setBounds(bounds);
     }
-    if (msg.missing) setStatus(R.PRODUCTS[moment].label + ' is not in this volume.', 'err');
+    if (msg.missing && v === panelView()) setStatus(R.PRODUCTS[v.moment].label + ' is not in this volume.', 'err');
   }
 
-  function onMapMove() {
-    clearTimeout(moveTimer);
-    moveTimer = setTimeout(requestRender, 90);
-  }
-
-  function formatSample(s) {
+  function formatSample(s, moment) {
     if (!s) return null;
     const dist = (s.rangeKm * 0.621371).toFixed(1) + ' mi · ' + Math.round(s.az) + '°';
     if (s.value == null) return (s.flag ? s.flag.toUpperCase() : 'NO DATA') + ' · ' + dist;
@@ -182,60 +184,60 @@
     return v + ' ' + prod.unit + extra + ' · ' + dist;
   }
 
-  function showReadout(text, point) {
-    if (!readoutEl) {
-      readoutEl = document.createElement('div');
-      readoutEl.className = 'l2-readout';
-      document.body.appendChild(readoutEl);
+  function showReadout(v, text, latlng) {
+    if (!v.readout) {
+      v.readout = document.createElement('div');
+      v.readout.className = 'l2-readout';
+      document.body.appendChild(v.readout);
     }
-    readoutEl.textContent = text;
-    readoutEl.style.left = (point.x + 14) + 'px';
-    readoutEl.style.top = (point.y + 14) + 'px';
-    readoutEl.classList.add('show');
+    const box = v.map.getContainer().getBoundingClientRect(), point = v.map.latLngToContainerPoint(latlng);
+    v.readout.textContent = text;
+    v.readout.classList.add('show');
+    // Stay inside this map, so the value never reads as if it belongs to the other one.
+    v.readout.style.left = Math.max(box.left + 4, Math.min(box.left + point.x + 14, box.right - v.readout.offsetWidth - 4)) + 'px';
+    v.readout.style.top = Math.min(box.top + point.y + 14, box.bottom - v.readout.offsetHeight - 4) + 'px';
   }
-  function hideReadout() {
-    if (readoutEl) readoutEl.classList.remove('show');
+  function hideReadouts() {
+    Object.values(views).forEach(v => v.readout?.classList.remove('show'));
   }
 
-  function onMouseMove(e) {
+  // With Level II on both maps, hovering one also reads the same spot on the other.
+  function hover(latlng) {
     if (!meta || sampleBusy) return;
     const now = performance.now();
     if (now - lastSampleAt < 80) return;
     lastSampleAt = now;
     sampleBusy = true;
-    const pt = { x: e.originalEvent.clientX, y: e.originalEvent.clientY };
-    call('sample', { moment, lat: e.latlng.lat, lng: e.latlng.lng })
-      .then(msg => { const t = formatSample(msg.sample); if (t && active) showReadout(t, pt); })
-      .catch(() => {})
-      .finally(() => { sampleBusy = false; });
+    Promise.all(shown().map(v => {
+      const moment = v.moment;
+      return call('sample', { moment, lat: latlng.lat, lng: latlng.lng })
+        .then(msg => { const t = formatSample(msg.sample, moment); if (t && v.on) showReadout(v, t, latlng); });
+    })).catch(() => {}).finally(() => { sampleBusy = false; });
   }
 
-  function onMapClick(e) {
+  function tap(v, e) {
     if (!meta) return;
     const target = e.originalEvent && e.originalEvent.target;
     if (target && target.closest && target.closest('.leaflet-interactive, .leaflet-marker-icon')) return;
     if (!window.matchMedia('(pointer: coarse)').matches) return;
+    const moment = v.moment;
     call('sample', { moment, lat: e.latlng.lat, lng: e.latlng.lng }).then(msg => {
-      const t = formatSample(msg.sample);
-      if (t && active) L.popup({ className: 'l2-popup' }).setLatLng(e.latlng).setContent(U.esc(t)).openOn(map);
+      const t = formatSample(msg.sample, moment);
+      if (t && v.on) L.popup({ className: 'l2-popup' }).setLatLng(e.latlng).setContent(U.esc(t)).openOn(v.map);
     }).catch(() => {});
   }
 
-  function bindMap() {
-    map.on('moveend zoomend resize', onMapMove);
-    map.on('mousemove', onMouseMove);
-    map.on('mouseout', hideReadout);
-    map.on('click', onMapClick);
-  }
-  function unbindMap() {
-    map.off('moveend zoomend resize', onMapMove);
-    map.off('mousemove', onMouseMove);
-    map.off('mouseout', hideReadout);
-    map.off('click', onMapClick);
+  function bindMap(v, method) {
+    v.map[method]('moveend zoomend resize', v.onMove);
+    v.map[method]('mousemove', v.onHover);
+    // Leaflet's own mouseout is not sent when the pointer leaves over a canvas layer.
+    v.map.getContainer()[method === 'on' ? 'addEventListener' : 'removeEventListener']('mouseleave', v.onLeave);
+    v.map[method]('click', v.onTap);
   }
 
   function updateMetaStatus() {
     if (!meta) return;
+    const moment = panelView().moment;
     const m = meta.moments[moment] || meta.moments.REF;
     const t = meta.volumeTime;
     const parts = [
@@ -254,14 +256,14 @@
   }
 
   async function checkLatest(force) {
-    if (!active || !site) return;
+    if (!active() || !site) return;
     const myGen = ++gen;
     busyGen = myGen;
     const name = site.name;
     if (!loadedKey) setProgress(2, 'Finding newest ' + name + ' Level II volume…');
     try {
       const res = await call('latest', { site: name });
-      if (!active || myGen !== gen) return;
+      if (!active() || myGen !== gen) return;
       if (!res.key) {
         hideProgress();
         setStatus('No Level II volumes found for ' + name + ' in the last day.', 'err');
@@ -274,12 +276,13 @@
       }
       setProgress(4, 'Streaming ' + res.key.split('/').pop() + '…');
       const loaded = await call('load', { key: res.key });
-      if (!active || myGen !== gen) return;
+      if (!active() || myGen !== gen) return;
       meta = loaded.meta;
       loadedKey = res.key;
       hideProgress();
       updateMetaStatus();
-      requestRender();
+      document.dispatchEvent(new CustomEvent('aw:radar-product'));
+      shown().forEach(requestRender);
     } catch (err) {
       if (err.name === 'AbortError' || myGen !== gen) return;
       hideProgress();
@@ -289,21 +292,27 @@
     }
   }
 
-  function activate(station) {
+  function activate(station, id = 'left', map = AW.map) {
+    const v = views[id];
     const stationName = station ? String(station.name || station.id || '').toUpperCase() : '';
-    const sameStation = active && site && site.name === stationName;
-    if (sameStation) return;
-    const wasActive = active;
-    active = true;
-    U.pane('l2Pane', 260, false);
-    if (!wasActive) bindMap();
+    const sameStation = active() && site && site.name === stationName;
+    if (v.on && sameStation) return;
+    if (!v.on) {
+      v.map = map;
+      if (!map.getPane('l2Pane')) {
+        const pane = map.createPane('l2Pane');
+        pane.style.zIndex = '260'; pane.style.pointerEvents = 'none';
+      }
+      v.on = true;
+      bindMap(v, 'on');
+    }
+    // The other map already has this station's volume, or is loading it.
+    if (sameStation) { syncPanel(); requestRender(v); return; }
     site = station ? { id: station.id, name: stationName, label: station.label, tdwr: !!station.tdwr } : null;
     meta = null;
     loadedKey = null;
-    removeOverlay();
-    stationLabel();
-    syncMomentButtons();
-    drawLegend();
+    Object.values(views).forEach(removeOverlay);
+    syncPanel();
     if (!site || site.tdwr || !/^K[A-Z]{3}$/.test(site.name)) {
       setStatus('Level II covers WSR-88D sites (K***). Pick a NEXRAD station marker.', 'err');
       return;
@@ -311,15 +320,18 @@
     checkLatest(true);
   }
 
-  function deactivate() {
-    if (!active) return;
-    active = false;
+  function deactivate(id = 'left') {
+    const v = views[id];
+    if (!v.on) return;
+    v.on = false;
+    bindMap(v, 'off');
+    removeOverlay(v);
+    hideReadouts();
+    clearTimeout(v.timer);
+    v.dirty = false;
+    if (active()) return;
     gen++;
-    unbindMap();
-    removeOverlay();
-    hideReadout();
     hideProgress();
-    clearTimeout(moveTimer);
     if (worker) {
       worker.terminate();
       worker = null;
@@ -329,25 +341,33 @@
     meta = null;
     loadedKey = null;
     site = null;
-    renderInFlight = false;
-    renderDirty = false;
   }
 
   function refresh(force) {
-    if (!active || busyGen !== -1) return;
+    if (!active() || busyGen !== -1) return;
     checkLatest(!!force);
   }
 
-  function setMoment(m) {
-    if (!MOMENTS.includes(m)) return;
-    moment = m;
-    U.store.set('l2.moment', m);
+  /** Redraw the panel's controls for the map it is now changing. */
+  function syncPanel() {
+    stationLabel();
     syncMomentButtons();
     drawLegend();
-    hideReadout();
+    if (meta) updateMetaStatus();
+    else U.setStatus($('l2-status'), statusText, statusKind);
+  }
+
+  function setMoment(m, id = panelView().id) {
+    if (!MOMENTS.includes(m)) return;
+    const v = views[id];
+    v.moment = m;
+    U.store.set(storeKey(id), m);
+    syncMomentButtons();
+    drawLegend();
+    hideReadouts();
     if (meta) {
       updateMetaStatus();
-      requestRender();
+      requestRender(v);
     }
   }
 
@@ -355,8 +375,8 @@
   document.querySelectorAll('#l2-moment-row [data-val]').forEach(btn => {
     btn.addEventListener('click', () => setMoment(btn.getAttribute('data-val')));
   });
-  $('l2-reload')?.addEventListener('click', () => { if (active) { busyGen = -1; checkLatest(!loadedKey); } });
+  $('l2-reload')?.addEventListener('click', () => { if (active()) { busyGen = -1; checkLatest(!loadedKey); } });
   syncMomentButtons();
 
-  AWX.level2 = { activate, deactivate, refresh, setMoment, getMoment: () => moment, isActive: () => active };
+  AWX.level2 = { activate, deactivate, refresh, setMoment, syncPanel, getMoment: id => (id ? views[id] : panelView()).moment, getTime: () => meta?.volumeTime ?? null, isActive: active };
 })();

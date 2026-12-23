@@ -30,14 +30,25 @@
   const css = rgb => 'rgb(' + rgb.map(Math.round).join(',') + ')';
 
   function scaleHtml(product) {
-    const scale = G.SCALES[product], stops = R.PRODUCTS[product].stops, pct = v => (G.place(product, v) * 100).toFixed(2) + '%';
-    const colors = Array.from({ length: 81 }, (_, i) => css(R.colorAt(stops, G.valueAt(product, i / 80))) + ' ' + (i * 1.25).toFixed(2) + '%');
+    const scale = G.SCALES[product], pct = v => (G.place(product, v) * 100).toFixed(2) + '%';
     const sign = v => product === 'VEL' && v > 0 ? '+' + v : product === 'RHO' ? v.toFixed(2) : String(v);
-    return '<div class="rg-bar" style="background:linear-gradient(90deg,' + colors.join(',') + ')">' +
+    return '<div class="rg-bar"><canvas data-scale="' + product + '"></canvas>' +
       scale.ticks.map(v => '<i style="left:' + pct(v) + '"></i>').join('') + '</div><div class="rg-ticks">' +
       scale.ticks.map((v, i) => '<span style="left:' + pct(v) + '">' + sign(v) + (i === scale.ticks.length - 1 && scale.unit ? ' ' + scale.unit : '') + '</span>').join('') +
       '</div><div class="rg-zones" style="grid-template-columns:' + scale.zones.map(([a, b]) => ((G.place(product, b) - G.place(product, a)) * 100).toFixed(2) + 'fr').join(' ') + '">' +
       scale.zones.map(([, , label, art]) => '<div class="rg-zone ' + art + '">' + icon(art) + '<span>' + label + '</span></div>').join('') + '</div>';
+  }
+
+  // Drawn as a picture, not a CSS gradient: browsers that force their own dark mode recolor
+  // CSS but leave pictures alone, and these colors have to match the map.
+  function paintScales(root) {
+    root.querySelectorAll('canvas[data-scale]').forEach(canvas => {
+      const product = canvas.dataset.scale, stops = R.PRODUCTS[product].stops;
+      canvas.width = 1200; canvas.height = 1;
+      const ctx = canvas.getContext('2d'), fill = ctx.createLinearGradient(0, 0, canvas.width, 0);
+      for (let i = 0; i <= 80; i++) fill.addColorStop(i / 80, css(R.colorAt(stops, G.valueAt(product, i / 80))));
+      ctx.fillStyle = fill; ctx.fillRect(0, 0, canvas.width, 1);
+    });
   }
 
   // ── Pictures ───────────────────────────────────────────────────────────────
@@ -181,6 +192,7 @@
   const stopsFor = product => R.PRODUCTS[product].stops;
 
   function paintAll() {
+    paintScales(guide);
     guide.querySelectorAll('canvas[data-storm]').forEach(c => paint(c, STORM, stopsFor(c.dataset.storm), (x, y) => G.sample(c.dataset.storm, x, y)));
     guide.querySelectorAll('canvas[data-print]').forEach(c => {
       const { x, y } = PRINTS[c.dataset.print].center, p = c.dataset.product;
@@ -223,11 +235,11 @@
   }
 
   let shown = '';
-  const current = () => { const type = AW.getRadarType(); return type === 'level2' ? window.AWX?.level2?.getMoment?.() || 'REF' : GUIDE_FOR[type] || ''; };
+  const current = () => { const type = AW.radarPanes.type(); return type === 'level2' ? window.AWX?.level2?.getMoment?.() || 'REF' : GUIDE_FOR[type] || ''; };
   function render() {
-    const product = current(), live = AW.getRadarType() !== 'level2', here = place();
+    const product = current(), live = AW.radarPanes.type() !== 'level2', here = place();
     const key = [product, live, here?.radar, here?.city].join('|');
-    if (levelScale && !live && levelScale.dataset.product !== product) { levelScale.dataset.product = product; levelScale.innerHTML = scaleHtml(product); }
+    if (levelScale && !live && levelScale.dataset.product !== product) { levelScale.dataset.product = product; levelScale.innerHTML = scaleHtml(product); paintScales(levelScale); }
     if (key === shown) return;
     shown = key;
     guide.hidden = !product;
@@ -243,14 +255,14 @@
     const go = event.target.closest('[data-go]');
     if (!go || !window.AWX?.level2) return;
     window.AWX.level2.setMoment(go.dataset.go);
-    if (AW.getRadarType() !== 'level2') AW.setRadarType('level2');
+    if (AW.radarPanes.type() !== 'level2') AW.radarPanes.setType('level2');
     render();
     // Stay on the comparison when moving between CC and ZDR; otherwise start the new guide at its top.
     if (!go.closest('.rg-prints')) $('k-sheet-body')?.scrollTo?.({ top: 0 });
   });
   document.addEventListener('aw:radar-product', render);
   // City and station can change while the panel is closed, so check again whenever it opens.
-  document.addEventListener('click', event => { if (event.target.closest?.('[data-k-open], #k-product')) render(); }, true);
+  document.addEventListener('click', event => { if (event.target.closest?.('[data-k-open], .k-product')) render(); }, true);
   render();
   window.AWX.radarGuide = { render };
 })();

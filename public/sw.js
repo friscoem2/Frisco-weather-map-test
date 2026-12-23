@@ -1,6 +1,6 @@
-const CACHE='frisco-weather-webapp-v7-weather-radio';
+const CACHE='frisco-weather-webapp-v9-phone-layout';
 const SHELL=[
-  './','./index.html','./manifest.json','./css/styles.css','./css/webapp.css',
+  './','./index.html','./manifest.json','./css/styles.css','./css/webapp.css','./css/phone.css',
   './js/config.js','./js/request-policy.js','./js/viewport-wms.js','./js/point-density.js',
   './js/app.js','./js/frisco/frisco-layers.js','./js/webapp.js','./js/layer-controls.js',
   './js/browser-tools.js','./js/pwa.js','./js/wx/wx-core.js','./js/wx/nexrad-decode.js',

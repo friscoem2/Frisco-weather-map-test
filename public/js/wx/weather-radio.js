@@ -147,7 +147,11 @@
     if (!node) return;
     event.preventDefault(); event.stopPropagation();
     if (busy() && current?.call === node.dataset.wr) stop();
-    else listen(stations.find(station => station.call === node.dataset.wr));
+    else {
+      listen(stations.find(station => station.call === node.dataset.wr));
+      // The player bar takes over from here. A phone has no room for both.
+      if (AW.isPhone?.() && popup) map.closePopup(popup);
+    }
   }
 
   // ── Map ────────────────────────────────────────────────────────────────────
@@ -179,7 +183,11 @@
     node.addEventListener('click', onListen);
     popupStation = station;
     // Keep Listen clear of the product button and player bar: beside them on a wide map, below on a phone.
-    popup = L.popup({ maxWidth: 300, minWidth: 240, autoPanPaddingTopLeft: map.getSize().x > 700 ? [330, 16] : [12, 160], autoPanPaddingBottomRight: [76, 16] }).setLatLng(latlng || [station.lat, station.lng]).setContent(node).openOn(map);
+    const size = map.getSize(), player = document.getElementById('k-player'), wide = size.x > size.y;
+    const room = AW.isPhone?.()
+      ? { minWidth: 210, maxHeight: size.y - (wide ? 70 : 250), autoPanPaddingTopLeft: wide ? [player.offsetWidth + 8, 8] : [8, current ? 108 : 60], autoPanPaddingBottomRight: [60, wide ? 20 : player.offsetHeight + 26] }
+      : { minWidth: 240, autoPanPaddingTopLeft: size.x > 700 ? [330, 16] : [12, 160], autoPanPaddingBottomRight: [76, 16] };
+    popup = L.popup({ maxWidth: 300, ...room }).setLatLng(latlng || [station.lat, station.lng]).setContent(node).openOn(map);
     syncButtons();
   }
 

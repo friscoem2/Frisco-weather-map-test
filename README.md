@@ -69,7 +69,7 @@ The workflow deliberately fails with a useful message if the hosted API URL is m
 | Advanced radar | NEXRAD Level II REF, VEL, CC, ZDR in a Web Worker; HRRR forecast radar and precipitation type |
 | Reading guides | Threshold scales and simulated-storm pictures for reflectivity, velocity, CC, ZDR and echo tops, in the Radar panel |
 | Storm tracker | Mark one storm frame by frame, then see its heading, speed, forecast cone, and arrival time at the city limits or a line you draw |
-| Comparison | Synchronized radar comparison and station selection |
+| Comparison | Two synchronized maps, each with its own radar product: any Live, Level II or Forecast type on either side |
 | Weather | NWS current observations, nearest working station fallback, city search, device location, saved startup city |
 | Alerts | NWS warnings and watches, alert radius, map polygons, full alert details and feed status |
 | Weather overlays | Severe risk, fronts and pressure systems, animated surface wind and jet stream, lightning, earthquakes |
@@ -82,6 +82,14 @@ The workflow deliberately fails with a useful message if the hosted API URL is m
 | Efficiency | Lazy optional layers, viewport radar images, cached history, request coalescing, conditional requests, bounded cache and provider cooldowns |
 
 Optional overlays start off and request data when enabled. Existing automatic current weather and alert updates continue. Expanding an optional layer's settings does not turn it on. Shared weather caching and cooldowns apply within each warm server instance; serverless instances can restart or scale independently. They are not a durable global cache or a global rate limiter.
+
+## Phone layout
+
+Phones have their own stylesheet, `public/css/phone.css`. Its `<link>` in `index.html` decides what counts as a phone: up to 620px wide, or a touchscreen up to 500px tall. Tablets and desktops never load those rules, so phone changes go in that file. Scripts read the same rule through `AW.isPhone()`.
+
+On a phone, pinch or double-tap replaces the + and − buttons, the storm result is one line that opens when tapped, and the Radar panel opens over part of the map and grows as you scroll.
+
+Samsung Internet's dark mode can recolor any site. The reading-guide color scales are drawn as pictures so they keep the map's colors. For the rest of the page, turn on **Settings → Labs → Use website dark theme** in that browser.
 
 ## Storm tracker
 
@@ -105,6 +113,15 @@ The Radar panel explains the selected product below its scale. The pictures come
 | Hail around 1 inch | over 55 dBZ | not used | 0.93 to 0.97 | under 1 when dry, over 1 when mixed with rain |
 
 Rotation strength is half the difference between the two peaks: 30 kt for a warning in a favorable setting, 40 with debris or 50 without for a strong tornado, and 70 with confirmed debris for the highest level. Sources: the NWS Warning Decision Training Division [warning methodology](https://training.weather.gov/wdtd/courses/rac/documentation/rac-warn-method.pdf) and [echo top guide](https://vlab.noaa.gov/web/wdtd/-/xx-dbz-echo-top-e-1), the NWS [dual-pol reference](https://www.weather.gov/media/crp/DualPol_OnePager.pdf), [NWS Jackson](https://www.weather.gov/jan/dualpolupgrade-applications), and the [NSSL Doppler guide](https://nssl.noaa.gov/publications/dopplerguide/chapter4.php).
+
+## Comparing two radar products
+
+Open **More → Compare radar**. Each map has its own product button, and the Radar panel opens over the opposite map so the one you are changing stays in view. A switch at the top of the panel moves it to the other map. The maps sit side by side, or one above the other when the window is taller than it is wide.
+
+- The two maps pan and zoom together and share one radar station. Level II on both maps uses one download.
+- Play runs every map that has recent frames. The first map sets the clock and the second shows its scan closest to each frame. Level II and Forecast have no recent frames, so they hold still; their button shows the scan or forecast time instead.
+- Forecast keeps a separate product and hour for each map.
+- Overlays from Layers, station markers and storm marking are on the first map. The second map repeats the city outline and the storm cone.
 
 ## Weather radio
 

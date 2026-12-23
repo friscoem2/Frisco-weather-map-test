@@ -23,17 +23,12 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="./css/styles.css">
 <link rel="stylesheet" href="./css/webapp.css">
+<link rel="stylesheet" href="./css/phone.css" id="phone-css" media="(max-width: 620px), (max-height: 500px) and (pointer: coarse)">
 </head>
 <body class="drawer-mode">
 <div id="map"></div>
 <div id="compare-map"></div>
 <div id="hydro-inspect-overlay" aria-hidden="true"></div>
-<div class="split-label" id="left-map-label">REFLECTIVITY</div>
-<div class="split-label" id="right-map-label"><span id="split-product-label">VELOCITY</span> · <span id="split-vel-label">KFWS</span></div>
-<div class="split-product-toggle" id="split-product-toggle">
-  <button class="split-product-btn on" id="split-btn-velocity">Velocity</button>
-  <button class="split-product-btn" id="split-btn-hydro">Hydro Class</button>
-</div>
 <div id="rbar"></div>
 <div class="radar-help-popover" id="radar-help-popover" aria-hidden="true"></div>
 <div class="hydro-hover-pop" id="hydro-hover-pop" aria-hidden="true"></div>

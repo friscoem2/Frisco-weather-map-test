@@ -45,7 +45,9 @@ let cityLimitLayer = null;
 let fireStationLayer = null, fireDistrictLayer = null;
 let sirenLayer = null, camMarkerLayer = null;
 let selectedVelStation = 'kfws';
-let splitRadarProduct = 'velocity';
+let splitRadarProduct = 'velocity';          // Radar type on the right map. Any type the left map can show.
+let controlPane = 'left';                    // Which map the Radar panel is changing.
+let compareCityLimitLayer = null;
 let stationMarkerLayer = null;
 let savedCityLayers=['cityLimits'];
 const layersOn = { warnings:false, watches:false, cityLimits:true, sirens:false, cameras:false, fireStations:false, fireDistricts:false, riverGauges:false };
@@ -57,7 +59,7 @@ const LIVE_RADAR_TYPES = ['reflectivity', 'srbref', 'composite', 'hclass', 'velo
 const STATION_RADAR_TYPES = ['srbref', 'hclass', 'velocity', 'level2'];
 const RADAR_TYPE_BUTTONS = { reflectivity:'rtype-refl', srbref:'rtype-srbref', composite:'rtype-comp', hclass:'rtype-hydro', velocity:'rtype-vel', echotops:'rtype-etop', ptype:'rtype-ptype' };
 const MRMS_LEGEND_LAYERS = { echotops:'conus_neet_v18', ptype:'conus_pcpn_typ' };
-let lastLiveRadarType = 'reflectivity';
+const lastLiveRadarType = { left:'reflectivity', right:'velocity' };
 
 // Shared handle for the add-on modules in js/wx/*.js (loaded after this file).
 window.AW = Object.assign(window.AW || {}, {
@@ -65,12 +67,19 @@ window.AW = Object.assign(window.AW || {}, {
   getRadarType: () => radarType,
   setRadarType: type => setRadarType(type),
   getSelectedStation: () => getSelectedRadarStation(),
+  radarPanes: {
+    split: () => splitViewActive,
+    control: () => controlPane,
+    setControl: pane => setControlPane(pane),
+    type: (pane = controlPane) => pane === 'right' ? splitRadarProduct : radarType,
+    setType: (type, pane = controlPane) => setPaneRadarType(pane, type)
+  },
   getCityContext: () => selectedCityContext,
   getCityLimitLayer: () => cityLimitLayer,
   getCompareMap: () => (splitViewActive ? compareMap : null),
   radarLoop: {
     available: () => !!getRadarLoopConfig(),
-    ready: () => reflectivityLoopPreloaded && (reflectivityLoopPlaying || reflectivityLoopPaused),
+    ready: () => !!getRadarLoopConfig() && reflectivityLoopPreloaded && (reflectivityLoopPlaying || reflectivityLoopPaused),
     frames: () => reflectivityLoopFrames.map(frame => ({...frame})),
     index: () => reflectivityLoopIndex,
     show: index => showPausedRadarFrame(index),
@@ -79,7 +88,7 @@ window.AW = Object.assign(window.AW || {}, {
   },
   openToolsPanel: (panelId, forceOpen) => { toggleToolsDrawer(true); openStackPanel(panelId, forceOpen); },
   webapp: {
-    getPlayback: () => ({playing:reflectivityLoopPlaying,paused:reflectivityLoopPaused,starting:reflectivityLoopStarting,index:reflectivityLoopIndex,total:reflectivityLoopFrames.length,frameMs:reflectivityLoopFrames[reflectivityLoopIndex]?.ms ?? null,updatedAt:radarUpdatedAt}),
+    getPlayback: () => ({playing:reflectivityLoopPlaying,paused:reflectivityLoopPaused,starting:reflectivityLoopStarting,index:reflectivityLoopIndex,total:reflectivityLoopFrames.length,frameMs:reflectivityLoopFrames[reflectivityLoopIndex]?.ms ?? null,updatedAt:radarUpdatedAt,only:!splitViewActive?'':!getRadarLoopConfig()?'right':compareLoopFrames.length?'':'left'}),
     layerStates: () => ({citylayers:['cityLimits','sirens','fireStations','fireDistricts'].some(id=>layersOn[id]),stations:dopplerStationsOn,rivergauges:layersOn.riverGauges,cam:layersOn.cameras}),
     toggleCityGroup: async () => {
       const ids=['cityLimits','sirens','fireStations','fireDistricts'];
@@ -185,10 +194,10 @@ function makeTimedRadarLayer(spec, isoTime, opacity) {
   });
 }
 
-function getRadarLoopConfig() {
+function getRadarLoopConfig(type = radarType) {
   const station = ACTIVE_STATIONS.find(s => s.id === selectedVelStation && !s.tdwr) || DFW_STATIONS[0];
 
-  if (radarType === 'composite') {
+  if (type === 'composite') {
     return {
       key: 'conus-composite',
       productName: 'COMPOSITE REFLECTIVITY',
@@ -198,7 +207,7 @@ function getRadarLoopConfig() {
     };
   }
 
-  if (radarType === 'velocity' && station) {
+  if (type === 'velocity' && station) {
     const velocityLayer = getLayerName(station, 'velocity');
     if (!velocityLayer) return null;
     return {
@@ -210,7 +219,7 @@ function getRadarLoopConfig() {
     };
   }
 
-  if (radarType === 'hclass' && station) {
+  if (type === 'hclass' && station) {
     const hydroLayer = getLayerName(station, 'hclass');
     if (!hydroLayer) return null;
     return {
@@ -222,11 +231,11 @@ function getRadarLoopConfig() {
     };
   }
 
-  if (radarType === 'echotops' || radarType === 'ptype') {
-    const layer = MRMS_LEGEND_LAYERS[radarType];
-    const name = radarType === 'echotops' ? 'ECHO TOPS' : 'PRECIP TYPE';
+  if (type === 'echotops' || type === 'ptype') {
+    const layer = MRMS_LEGEND_LAYERS[type];
+    const name = type === 'echotops' ? 'ECHO TOPS' : 'PRECIP TYPE';
     return {
-      key: `conus-${radarType}`,
+      key: `conus-${type}`,
       productName: name,
       loadingText: `LOADING ${name} FRAMES`,
       capability: { url: `${NWS_BASE}/conus/ows`, layer },
@@ -234,7 +243,7 @@ function getRadarLoopConfig() {
     };
   }
 
-  if (radarType === 'srbref' && station) {
+  if (type === 'srbref' && station) {
     const srLayer = getLayerName(station, 'srbref');
     if (!srLayer) return null;
     return {
@@ -246,7 +255,7 @@ function getRadarLoopConfig() {
     };
   }
 
-  if (radarType === 'reflectivity') {
+  if (type === 'reflectivity') {
     // Use the CONUS MRMS base reflectivity time dimension for the main Base Reflectivity loop.
     // Station-specific base reflectivity services are less consistent with TIME support and can
     // return transparent/empty tiles for generated timestamps, which made the map appear to clear.
@@ -264,21 +273,11 @@ function getRadarLoopConfig() {
 
 function getCompareRadarLoopConfig() {
   if (!splitViewActive || !compareMap) return null;
-  const station = ACTIVE_STATIONS.find(s => s.id === selectedVelStation && !s.tdwr) || DFW_STATIONS[0];
-  if (!station) return null;
-  const product = splitRadarProduct === 'hclass' ? 'hclass' : 'velocity';
-  const layerName = getLayerName(station, product);
-  if (!layerName) return null;
-  return {
-    key: `compare-${station.id}-${product}`,
-    productName: `${station.name} ${product === 'hclass' ? 'HYDRO CLASS' : 'VELOCITY'}`,
-    loadingText: `LOADING ${station.name} ${product === 'hclass' ? 'HYDRO CLASS' : 'VELOCITY'} FRAMES`,
-    capability: { url: `${NWS_BASE}/${station.id}/ows`, layer: layerName },
-    layers: [{ url: `${NWS_BASE}/${station.id}/ows`, layer: layerName, opacity: product === 'hclass' ? 0.92 : 0.82 }]
-  };
+  const config = getRadarLoopConfig(splitRadarProduct);
+  return config && { ...config, key: 'compare-' + config.key };
 }
 
-async function fetchRadarTimesForConfig(config, signal, spaced = false) {
+async function fetchRadarTimesForConfig(config, signal, spaced = false, matchTimes = null) {
   const url = `${config.capability.url}?service=WMS&version=1.3.0&request=GetCapabilities`;
   const response = await fetch(url, {cache:'no-store',signal});
   if (!response.ok) throw new Error('Radar history HTTP ' + response.status);
@@ -300,7 +299,7 @@ async function fetchRadarTimesForConfig(config, signal, spaced = false) {
     const step = parts ? ((Number(parts[1] || 0)*24+Number(parts[2] || 0))*3600+Number(parts[3] || 0)*60+Number(parts[4] || 0))*1000 : 0;
     const last = Date.parse(end), first = Date.parse(start);
     if (!(step > 0) || !Number.isFinite(last) || !Number.isFinite(first)) continue;
-    const count = spaced ? Math.min(120,Math.ceil(REFLECTIVITY_LOOP_MINUTES*60000/step)+1) : REFLECTIVITY_LOOP_MAX_FRAMES;
+    const count = spaced || matchTimes ? Math.min(120,Math.ceil(REFLECTIVITY_LOOP_MINUTES*60000/step)+1) : REFLECTIVITY_LOOP_MAX_FRAMES;
     for (let i = count-1; i >= 0; i--) {
       const ms = last-i*step;
       if (ms >= first) times.push(new Date(ms).toISOString());
@@ -310,6 +309,11 @@ async function fetchRadarTimesForConfig(config, signal, spaced = false) {
   const all = [...new Set(times.map(value=>Date.parse(value)).filter(Number.isFinite))].sort((a,b)=>a-b);
   const recent = all.filter(ms=>ms >= Date.now()-REFLECTIVITY_LOOP_MINUTES*60000);
   const usable = recent.length >= 2 ? recent : all;
+  if (matchTimes?.length && usable.length) {
+    // The other map sets the clock. Scan times differ by product, so take the nearest scan to each of its frames.
+    const near = matchTimes.map(target=>usable.reduce((best,ms)=>Math.abs(ms-target) < Math.abs(best-target) ? ms : best));
+    return [...new Set(near)].sort((a,b)=>a-b).map(ms=>({ms,iso:new Date(ms).toISOString()}));
+  }
   const frames = (spaced ? spaceRadarTimes(usable,REFLECTIVITY_LOOP_MAX_FRAMES,STORM_FRAME_SPACING_MS) : usable.slice(-REFLECTIVITY_LOOP_MAX_FRAMES))
     .map(ms=>({ms,iso:new Date(ms).toISOString()}));
   if (frames.length < 2) throw new Error('Fewer than two advertised radar frames are available');
@@ -401,62 +405,64 @@ function updateStationRangeRings() {
     stationRangeRingMain = makeStationRangeRing(station, map);
   }
 
-  if (splitViewActive && compareMap && (splitRadarProduct === 'velocity' || splitRadarProduct === 'hclass')) {
+  if (splitViewActive && compareMap && STATION_RADAR_TYPES.includes(splitRadarProduct)) {
     stationRangeRingCompare = makeStationRangeRing(station, compareMap);
   }
 }
 
 function buildCompareRadarLayer() {
   if (!compareMap) return;
-
   clearCompareRadarLayers();
-
-  const station = ACTIVE_STATIONS.find(s => s.id === selectedVelStation && !s.tdwr);
-  const product = splitRadarProduct === 'hclass' ? 'hclass' : 'velocity';
-
-  if (station) {
-    const ln = getLayerName(station, product);
-
-    if (ln) {
-      const opacity = product === 'hclass' ? 0.92 : 0.82;
-      const l = makeWMS(`${NWS_BASE}/${station.id}/ows`, ln, opacity);
-      l.addTo(compareMap);
-      compareRadarLayers.push(l);
-    }
+  if (splitViewActive) {
+    const layer = makeLiveRadarLayer(splitRadarProduct);
+    if (layer) { layer.addTo(compareMap); compareRadarLayers.push(layer); }
   }
-
-  updateSplitProductHUD();
+  syncRadarModeModules();
+  updateHydroInspectAvailability();
   updateStationRangeRings();
 }
 
-function buildCompareVelocityLayer() {
-  buildCompareRadarLayer();
+// One live image for any NWS product. Level II and Forecast draw themselves and return nothing here.
+function makeLiveRadarLayer(type) {
+  if (type === 'reflectivity') return makeWMS(NWS_BASE + '/conus/ows', 'conus_bref_qcd', 0.52);
+  if (type === 'composite') return makeWMS(NWS_BASE + '/conus/ows', 'conus_cref_qcd', 0.66);
+  if (MRMS_LEGEND_LAYERS[type]) return makeWMS(NWS_BASE + '/conus/ows', MRMS_LEGEND_LAYERS[type], 0.74);
+  const opacity = { srbref:0.85, hclass:0.92, velocity:0.82 }[type];
+  if (!opacity) return null;
+  const station = getSelectedRadarStation(), layerName = station && !station.tdwr ? getLayerName(station, type) : null;
+  return layerName ? makeWMS(NWS_BASE + '/' + station.id + '/ows', layerName, opacity) : null;
 }
 
-function updateSplitProductHUD() {
-  const station = ACTIVE_STATIONS.find(s => s.id === selectedVelStation);
-  const label = document.getElementById('split-vel-label');
-  const productLabel = document.getElementById('split-product-label');
-  const hydroLegend = document.getElementById('hydro-legend');
-
-  if (label && station) label.textContent = station.name;
-  if (productLabel) productLabel.textContent = splitRadarProduct === 'hclass' ? 'HYDRO CLASS' : 'VELOCITY';
-
-  document.getElementById('split-btn-velocity')?.classList.toggle('on', splitRadarProduct !== 'hclass');
-  document.getElementById('split-btn-hydro')?.classList.toggle('on', splitRadarProduct === 'hclass');
-
-  if (hydroLegend) hydroLegend.classList.toggle('active', radarType === 'hclass' || (splitViewActive && splitRadarProduct === 'hclass'));
-  updateHydroInspectAvailability();
+function setControlPane(pane) {
+  const next = pane === 'right' && splitViewActive ? 'right' : 'left';
+  if (next === controlPane) return;
+  controlPane = next;
+  syncRadarControls();
+  window.AWX?.level2?.syncPanel?.();
+  window.AWX?.hrrr?.syncPanel?.();
 }
 
-function setSplitRadarProduct(product) {
-  const nextProduct = product === 'hclass' ? 'hclass' : 'velocity';
-  if (nextProduct !== splitRadarProduct) {
-    stopReflectivityLoop(true, true);
+function setPaneRadarType(pane, type) {
+  if (pane !== 'right' || !splitViewActive) { setRadarType(type); return; }
+  if (LIVE_RADAR_TYPES.includes(type)) lastLiveRadarType.right = type;
+  if (type !== splitRadarProduct) {
+    splitRadarProduct = type;
+    // Both maps play from one clock, so a new product on either side needs new frames.
+    if (reflectivityLoopPlaying || reflectivityLoopPaused || reflectivityLoopStarting) stopReflectivityLoop(true, true);
+    else buildCompareRadarLayer();
+    buildStationMarkers(); buildStationLegend();
   }
-  splitRadarProduct = nextProduct;
-  updateSplitProductHUD();
-  if (splitViewActive) buildCompareRadarLayer();
+  syncRadarControls();
+}
+
+// Outline of the selected city on the right map, so both sides share a landmark.
+function syncCompareCityLimits() {
+  if (!compareMap) return;
+  if (compareCityLimitLayer) { compareMap.removeLayer(compareCityLimitLayer); compareCityLimitLayer = null; }
+  if (!splitViewActive || !layersOn.cityLimits || !cityLimitLayer?.toGeoJSON) return;
+  compareCityLimitLayer = L.geoJSON(cityLimitLayer.toGeoJSON(), {
+    interactive:false, style:{ color:'rgba(0,200,255,0.75)', weight:1.5, fillColor:'rgba(0,200,255,0.03)', fillOpacity:1, dashArray:'6 4' }
+  }).addTo(compareMap);
 }
 
 function initCompareMap() {
@@ -492,7 +498,7 @@ function initCompareMap() {
     updateMirrorCursor('compare', e.latlng);
     sampleHydroTileAtMouse(e);
   });
-  compareMap.on('mouseout', () => {
+  compareMap.getContainer().addEventListener('mouseleave', () => {
     hideMirrorCursors();
     hideHydroMapTip();
   });
@@ -561,6 +567,8 @@ function updateMirrorCursor(source, latlng) {
 }
 
 function setSplitView(active) {
+  // A loop holds frames for one layout. Start clean in the new one.
+  if (reflectivityLoopPlaying || reflectivityLoopPaused || reflectivityLoopStarting) stopReflectivityLoop(true, true);
   splitViewActive = active;
   document.body.classList.toggle('split-view', active);
 
@@ -579,19 +587,19 @@ function setSplitView(active) {
       compareMap.invalidateSize();
       syncCompareToMain();
 
-      // Left side stays reflectivity; right side can show selected-station velocity or hydro class.
-      if (radarType !== 'reflectivity') {
-        setRadarType('reflectivity');
-      } else {
-        applyAllRadarLayers();
-      }
-
-      buildCompareVelocityLayer();
+      // Each side keeps its own radar type.
+      applyAllRadarLayers();
+      buildCompareRadarLayer();
+      syncCompareCityLimits();
+      syncRadarControls();
     } else {
       hideMirrorCursors();
+      setControlPane('left');
 
       if (compareMap) {
         clearCompareRadarLayers();
+        updateStationRangeRings();
+        syncCompareCityLimits();
         compareMap.invalidateSize();
       }
 
@@ -615,7 +623,8 @@ map.on('movestart', () => {
 });
 
 map.on('mousemove', e => updateMirrorCursor('main', e.latlng));
-map.on('mouseout', hideMirrorCursors);
+// Leaflet's own mouseout is not sent when the pointer leaves over a canvas layer.
+map.getContainer().addEventListener('mouseleave', hideMirrorCursors);
 
 
 
@@ -1101,7 +1110,7 @@ function rankPlaceFeature(feature,wantedCity){const p=feature.properties||{};con
 async function queryTigerPlaces(where,signal){const url=TIGER_PLACES_QUERY_URL+'?where='+encodeURIComponent(where)+'&outFields=NAME,GEOID,STATE&outSR=4326&f=geojson&returnGeometry=true&returnExceededLimitFeatures=true';const res=await fetch(url,{cache:'no-store',signal});if(!res.ok)throw new Error('Census boundary request failed');const data=await res.json();if(data.error)throw new Error(data.error.message||'Census boundary request failed');return data;}
 async function fetchCityBoundary(city,stateAbbr,signal){const stateFips=STATE_FIPS[String(stateAbbr||'').toUpperCase()];if(!city||!stateFips)throw new Error('Use City, ST');const safe=sqlQuote(city);const candidates=["STATE='"+stateFips+"' AND (UPPER(NAME)=UPPER('"+safe+"') OR UPPER(NAME)=UPPER('"+safe+" city') OR UPPER(NAME)=UPPER('"+safe+" town') OR UPPER(NAME)=UPPER('"+safe+" village'))","STATE='"+stateFips+"' AND UPPER(NAME) LIKE UPPER('"+safe+"%')","STATE='"+stateFips+"' AND UPPER(NAME) LIKE UPPER('%"+safe+"%')"];for(const where of candidates){const data=await queryTigerPlaces(where,signal);if(data.features&&data.features.length){data.features.sort((a,b)=>rankPlaceFeature(a,city)-rankPlaceFeature(b,city));data.features=[data.features[0]];return data;}}throw new Error('City boundary not found');}
 function clearCityLabelMarker(){if(searchedCityLabelMarker){map.removeLayer(searchedCityLabelMarker);searchedCityLabelMarker=null;}}
-function replaceCityLimitBoundary(data,city,state){if(cityLimitLayer){try{map.removeLayer(cityLimitLayer);}catch(e){}}clearCityLabelMarker();cityLimitLayer=L.geoJSON(data,{style:{color:'rgba(0,200,255,0.95)',weight:2,fillColor:'rgba(0,200,255,0.07)',fillOpacity:1,dashArray:'6 4',interactive:true},onEachFeature:(feature,layer)=>{const p=feature.properties||{};const nm=p.NAME||city;layer.bindPopup('<b style="color:#00c8ff">'+nm+', '+state.toUpperCase()+'</b><br><span style="color:rgba(160,200,225,.7)">Census place boundary · GEOID '+(p.GEOID||'—')+'</span>');}});layersOn.cityLimits=true;const btn=document.getElementById('btn-citylimits');if(btn)btn.classList.add('on');cityLimitLayer.addTo(map);const bounds=cityLimitLayer.getBounds();if(bounds&&bounds.isValid()){map.fitBounds(bounds.pad(0.18),{animate:true,duration:.8});const center=bounds.getCenter();searchedCityLabelMarker=L.marker(center,{icon:L.divIcon({className:'',html:'<div class="city-label-marker">'+String(city).toUpperCase()+' '+state.toUpperCase()+'</div>',iconAnchor:[42,8]}),interactive:false}).addTo(map);}return cityLimitLayer;}
+function replaceCityLimitBoundary(data,city,state){if(cityLimitLayer){try{map.removeLayer(cityLimitLayer);}catch(e){}}clearCityLabelMarker();cityLimitLayer=L.geoJSON(data,{style:{color:'rgba(0,200,255,0.95)',weight:2,fillColor:'rgba(0,200,255,0.07)',fillOpacity:1,dashArray:'6 4',interactive:true},onEachFeature:(feature,layer)=>{const p=feature.properties||{};const nm=p.NAME||city;layer.bindPopup('<b style="color:#00c8ff">'+nm+', '+state.toUpperCase()+'</b><br><span style="color:rgba(160,200,225,.7)">Census place boundary · GEOID '+(p.GEOID||'—')+'</span>');}});layersOn.cityLimits=true;const btn=document.getElementById('btn-citylimits');if(btn)btn.classList.add('on');cityLimitLayer.addTo(map);syncCompareCityLimits();const bounds=cityLimitLayer.getBounds();if(bounds&&bounds.isValid()){map.fitBounds(bounds.pad(0.18),{animate:true,duration:.8});const center=bounds.getCenter();searchedCityLabelMarker=L.marker(center,{icon:L.divIcon({className:'',html:'<div class="city-label-marker">'+String(city).toUpperCase()+' '+state.toUpperCase()+'</div>',iconAnchor:[42,8]}),interactive:false}).addTo(map);}return cityLimitLayer;}
 function distanceMiles(lat1,lon1,lat2,lon2){const R=3958.8,toRad=d=>d*Math.PI/180;const dLat=toRad(lat2-lat1),dLon=toRad(lon2-lon1);const a=Math.sin(dLat/2)**2+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(a));}
 function findNearestSelectableStation(latlng){const merged=new Map();[...(ACTIVE_STATIONS||[]),...(ALL_STATIONS||[])].forEach(s=>{if(s&&s.id&&!s.tdwr&&Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&!merged.has(s.id))merged.set(s.id,s);});let best=null;merged.forEach(s=>{const miles=distanceMiles(latlng.lat,latlng.lng,s.lat,s.lon);if(!best||miles<best.miles)best={...s,miles};});return best;}
 function selectNearestTowerForCity(layer){if(!layer||!layer.getBounds)return;const center=layer.getBounds().getCenter();const nearest=findNearestSelectableStation(center);if(!nearest){setCitySearchStatus('NO TOWER','err');return;}selectedVelStation=nearest.id;if(typeof updateVelStationHUD==='function')updateVelStationHUD();if(typeof buildStationMarkers==='function')buildStationMarkers();if(typeof buildStationLegend==='function')buildStationLegend();if(typeof updateStationRangeRings==='function')updateStationRangeRings();if(typeof applyAllRadarLayers==='function')applyAllRadarLayers();if(splitViewActive&&typeof buildCompareRadarLayer==='function')buildCompareRadarLayer();setCitySearchStatus(nearest.name+' · '+nearest.miles.toFixed(0)+' MI','ok');setTimeout(()=>{if(!stationMarkerLayer||!stationMarkerLayer.eachLayer)return;stationMarkerLayer.eachLayer(marker=>{const s=marker.options&&marker.options.stationData;if(s&&s.id===nearest.id&&marker.openPopup)marker.openPopup();});},80);}
@@ -1330,52 +1339,27 @@ function loadRadar() {
 function applyAllRadarLayers() {
   radarLayers.forEach(l=>map.removeLayer(l));
   radarLayers=[];
-  const hydroLegend = document.getElementById('hydro-legend');
-  if (hydroLegend) hydroLegend.classList.toggle('active', radarType === 'hclass' || (splitViewActive && splitRadarProduct === 'hclass'));
   updateHydroInspectAvailability();
-
   syncRadarModeModules();
-
-  if (radarType === 'reflectivity') {
-    const base = makeWMS(NWS_BASE + '/conus/ows', 'conus_bref_qcd', 0.52);
-    base.addTo(map); radarLayers.push(base);
-    // Station detail is available through Super-resolution. The default view
-    // uses one MRMS image rather than stacking four additional station layers.
-  } else if (radarType === 'composite') {
-    const l = makeWMS(NWS_BASE + '/conus/ows', 'conus_cref_qcd', 0.66); l.addTo(map); radarLayers.push(l);
-  } else if (radarType === 'echotops' || radarType === 'ptype') {
-    const l = makeWMS(NWS_BASE + '/conus/ows', MRMS_LEGEND_LAYERS[radarType], 0.74); l.addTo(map); radarLayers.push(l);
-  } else if (radarType === 'srbref') {
-    const station = getSelectedRadarStation();
-    const ln = station && !station.tdwr ? getLayerName(station, 'srbref') : null;
-    if (ln) { const l = makeWMS(NWS_BASE + '/' + station.id + '/ows', ln, 0.85); l.addTo(map); radarLayers.push(l); }
-    updateVelStationHUD();
-  } else if (radarType === 'hclass') {
-    const station = ACTIVE_STATIONS.find(s => s.id === selectedVelStation && !s.tdwr) || DFW_STATIONS[0];
-    const ln = station ? getLayerName(station, 'hclass') : null;
-    if (station && ln) { const l = makeWMS(NWS_BASE + '/' + station.id + '/ows', ln, 0.92); l.addTo(map); radarLayers.push(l); }
-    updateVelStationHUD();
-  } else if (radarType === 'velocity') {
-    const station = ACTIVE_STATIONS.find(s => s.id === selectedVelStation);
-    if (station && !station.tdwr) { const ln = getLayerName(station, 'velocity'); if (ln) { const l = makeWMS(NWS_BASE + '/' + station.id + '/ows', ln, 0.82); l.addTo(map); radarLayers.push(l); } }
-    updateVelStationHUD();
-  } else if (radarType === 'level2') {
-    updateVelStationHUD();
-  }
-  // radarType === 'hrrr' draws nothing here; js/wx/hrrr.js owns its tiles.
+  // The default view uses one MRMS image. Station detail is available through Super-resolution.
+  const layer = makeLiveRadarLayer(radarType);
+  if (layer) { layer.addTo(map); radarLayers.push(layer); }
+  if (STATION_RADAR_TYPES.includes(radarType)) updateVelStationHUD();
   updateStationRangeRings();
 }
 
 // Start/stop the add-on radar renderers so only the selected mode is ever fetching data.
 function syncRadarModeModules() {
-  const awx = window.AWX || {};
+  const awx = window.AWX || {}, right = splitViewActive && compareMap ? splitRadarProduct : null;
   if (awx.level2) {
-    if (radarType === 'level2') awx.level2.activate(getSelectedRadarStation());
-    else awx.level2.deactivate();
+    if (radarType === 'level2') awx.level2.activate(getSelectedRadarStation(), 'left', map);
+    if (right === 'level2') awx.level2.activate(getSelectedRadarStation(), 'right', compareMap);
+    if (radarType !== 'level2') awx.level2.deactivate('left');
+    if (right !== 'level2') awx.level2.deactivate('right');
   }
   if (awx.hrrr) {
-    if (radarType === 'hrrr') awx.hrrr.activate();
-    else awx.hrrr.deactivate();
+    if (radarType === 'hrrr') awx.hrrr.activate('left', map); else awx.hrrr.deactivate('left');
+    if (right === 'hrrr') awx.hrrr.activate('right', compareMap); else awx.hrrr.deactivate('right');
   }
 }
 
@@ -1383,8 +1367,22 @@ function radarModeFor(type) {
   return type === 'level2' ? 'level2' : type === 'hrrr' ? 'hrrr' : 'live';
 }
 
-function updateRadarModeTabs() {
-  const mode = radarModeFor(radarType);
+// The Radar panel is shared. Point every control in it at the map it is changing.
+function syncRadarControls() {
+  const type = controlPane === 'right' ? splitRadarProduct : radarType;
+  Object.entries(RADAR_TYPE_BUTTONS).forEach(([t, id]) => document.getElementById(id)?.classList.toggle('on', t === type));
+  updateRadarModeTabs(type);
+  const velRow = document.getElementById('vel-station-row'), loopRow = document.getElementById('refl-loop-row');
+  if (velRow) velRow.style.display = (STATION_RADAR_TYPES.includes(type) && type !== 'level2') ? 'block' : 'none';
+  if (loopRow) loopRow.style.display = LIVE_RADAR_TYPES.includes(type) ? 'flex' : 'none';
+  document.getElementById('hydro-legend')?.classList.toggle('active', type === 'hclass');
+  updateMrmsLegend(type);
+  updateHydroInspectAvailability();
+  document.dispatchEvent?.(new CustomEvent('aw:radar-product'));
+}
+
+function updateRadarModeTabs(type = radarType) {
+  const mode = radarModeFor(type);
   ['live', 'level2', 'hrrr'].forEach(m => {
     const btn = document.getElementById('rmode-' + m);
     const pane = document.getElementById('rpane-' + m);
@@ -1396,9 +1394,10 @@ function updateRadarModeTabs() {
 }
 
 function setRadarMode(mode) {
-  if (mode === 'level2') setRadarType('level2');
-  else if (mode === 'hrrr') setRadarType('hrrr');
-  else setRadarType(LIVE_RADAR_TYPES.includes(radarType) ? radarType : lastLiveRadarType);
+  const type = controlPane === 'right' ? splitRadarProduct : radarType;
+  if (mode === 'level2') setPaneRadarType(controlPane, 'level2');
+  else if (mode === 'hrrr') setPaneRadarType(controlPane, 'hrrr');
+  else setPaneRadarType(controlPane, LIVE_RADAR_TYPES.includes(type) ? type : lastLiveRadarType[controlPane]);
 }
 
 function updateMrmsLegend(type) {
@@ -1427,7 +1426,8 @@ function buildStationMarkers() {
     const isTest = !!station.test;
     const ringColor = isTdwr ? '#ffb300' : isTest ? '#a078ff' : '#00c8ff';
     const ringBg    = isTdwr ? 'rgba(255,180,0,.08)' : isTest ? 'rgba(160,120,255,.08)' : 'rgba(0,200,255,.08)';
-    const selGlow   = (STATION_RADAR_TYPES.includes(radarType)||splitViewActive)&&isSelected&&!isTdwr
+    const usesStation = STATION_RADAR_TYPES.includes(radarType) || (splitViewActive && STATION_RADAR_TYPES.includes(splitRadarProduct));
+    const selGlow   = usesStation&&isSelected&&!isTdwr
       ? `box-shadow:0 0 14px ${ringColor}99;border-width:2.5px;` : '';
 
     const icon = L.divIcon({
@@ -1467,7 +1467,7 @@ function buildStationLegend() {
 
   el.innerHTML = ACTIVE_STATIONS.map(s => {
     const cls = s.tdwr ? 'tdwr' : s.test ? 'test' : 'wsr';
-    const sel = STATION_RADAR_TYPES.includes(radarType) && s.id === selectedVelStation && !s.tdwr
+    const sel = (STATION_RADAR_TYPES.includes(radarType) || (splitViewActive && STATION_RADAR_TYPES.includes(splitRadarProduct))) && s.id === selectedVelStation && !s.tdwr
       ? ' style="border-width:1.5px;opacity:1"'
       : '';
 
@@ -1700,12 +1700,12 @@ function clearCompareLoopCache() {
   compareLoopConfigKey = null;
 }
 
-async function loadCompareLoopFrames(signal, session = reflectivityLoopSession, spaced = false) {
+async function loadCompareLoopFrames(signal, session = reflectivityLoopSession, spaced = false, matchTimes = null) {
   const config = getCompareRadarLoopConfig();
   if (!config) { compareLoopFrames = []; return []; }
   compareLoopConfigKey = config.key;
   try {
-    const frames = await fetchRadarTimesForConfig(config, signal, spaced);
+    const frames = await fetchRadarTimesForConfig(config, signal, spaced, matchTimes);
     if (signal?.aborted || session !== reflectivityLoopSession) return [];
     compareLoopFrames = frames;
     return compareLoopFrames;
@@ -1722,7 +1722,7 @@ async function preloadCompareLoopLayers(signal, session = reflectivityLoopSessio
   if (!compareMap || !config || !compareLoopFrames.length) return [];
   const ready = await preloadRadarFrameSet(compareMap,config,compareLoopFrames.slice(),compareLoopLayerCache,signal);
   if (session !== reflectivityLoopSession) return [];
-  compareLoopFrames = ready.length >= 2 ? ready : [];
+  compareLoopFrames = ready;
   return compareLoopFrames;
 }
 
@@ -1741,6 +1741,13 @@ function hideLiveCompareLayersDuringLoop() {
     if (compareMap.hasLayer(layer)) compareMap.removeLayer(layer);
   });
   compareRadarLayers = [];
+}
+
+// Scan times differ between products, so the right map follows the clock rather than the frame number.
+function compareFrameIndexFor(ms) {
+  let match = 0;
+  compareLoopFrames.forEach((frame,i)=>{ if (Math.abs(frame.ms-ms) < Math.abs(compareLoopFrames[match].ms-ms)) match = i; });
+  return match;
 }
 
 function showCompareLoopFrame(index) {
@@ -1763,7 +1770,7 @@ function showCompareLoopFrame(index) {
 
 function showReflectivityLoopFrame(index) {
   const config = getRadarLoopConfig();
-  if (!config || !reflectivityLoopFrames.length) return;
+  if (!reflectivityLoopFrames.length) return;
 
   reflectivityLoopIndex =
     ((index % reflectivityLoopFrames.length) + reflectivityLoopFrames.length) %
@@ -1774,7 +1781,8 @@ function showReflectivityLoopFrame(index) {
 
   reflectivityLoopLayerCache.forEach(layer => layer.setOpacity(0));
 
-  config.layers.forEach(spec => {
+  // With Level II or Forecast on the left, the right map's frames set the clock and there is nothing to draw here.
+  config?.layers.forEach(spec => {
     const cacheKey = `${config.key}|${spec.layer}|${frame.iso}`;
     let layer = reflectivityLoopLayerCache.get(cacheKey);
 
@@ -1787,7 +1795,7 @@ function showReflectivityLoopFrame(index) {
 
   // Keep the next frame attached and rendered at opacity 0 so frame switches feel animated instead of flashing.
   if (nextFrame) {
-    config.layers.forEach(spec => {
+    config?.layers.forEach(spec => {
       const nextKey = `${config.key}|${spec.layer}|${nextFrame.iso}`;
       const nextLayer = reflectivityLoopLayerCache.get(nextKey);
       if (nextLayer && !map.hasLayer(nextLayer)) {
@@ -1815,8 +1823,8 @@ function showReflectivityLoopFrame(index) {
 }
 
 async function startReflectivityLoop(spaced = false) {
-  const configAtStart = getRadarLoopConfig();
-  if (!configAtStart || reflectivityLoopStarting) return;
+  const leftLoops = !!getRadarLoopConfig(), rightLoops = !!(splitViewActive && compareMap && getCompareRadarLoopConfig());
+  if (!(leftLoops || rightLoops) || reflectivityLoopStarting) return;
   stopReflectivityLoop(false,true);
   const session = reflectivityLoopSession;
   const controller = reflectivityLoopController = new AbortController();
@@ -1829,24 +1837,29 @@ async function startReflectivityLoop(spaced = false) {
   if (label) label.textContent = 'LOADING HISTORY…';
   setReflectivityLoopLoadProgress(2,'LOADING RADAR HISTORY');
   try {
-    const [frames,splitFrames] = await Promise.all([
-      loadReflectivityLoopFrames(signal,session,spaced),
-      splitViewActive && compareMap ? loadCompareLoopFrames(signal,session,spaced) : Promise.resolve([])
-    ]);
+    const frames = leftLoops ? await loadReflectivityLoopFrames(signal,session,spaced) : [];
     if (signal.aborted || session !== reflectivityLoopSession) return;
-    if (frames.length < 2) throw new Error('Radar history is unavailable for this product');
+    if (leftLoops && frames.length < 2) throw new Error('Radar history is unavailable for this product');
+    const splitFrames = rightLoops ? await loadCompareLoopFrames(signal,session,spaced,frames.map(frame=>frame.ms)) : [];
+    if (signal.aborted || session !== reflectivityLoopSession) return;
+    if (!leftLoops && splitFrames.length < 2) throw new Error('Radar history is unavailable for this product');
     const results = await Promise.allSettled([
-      preloadReflectivityLoopLayers(signal,session),
-      splitViewActive && compareMap && splitFrames.length ? preloadCompareLoopLayers(signal,session) : Promise.resolve([])
+      leftLoops ? preloadReflectivityLoopLayers(signal,session) : Promise.resolve([]),
+      rightLoops && splitFrames.length ? preloadCompareLoopLayers(signal,session) : Promise.resolve([])
     ]);
     if (signal.aborted || session !== reflectivityLoopSession) return;
     if (results[0].status === 'rejected') throw results[0].reason;
     if (results[1].status === 'rejected') compareLoopFrames = [];
+    if (!leftLoops) {
+      if (compareLoopFrames.length < 2) throw new Error('Fewer than two radar images finished loading');
+      reflectivityLoopFrames = compareLoopFrames.slice();
+      reflectivityLoopPreloaded = true;
+    }
     reflectivityLoopStarting = false;
     reflectivityLoopPlaying = true;
     document.getElementById('hud-radar')?.classList.add('loop-active');
     showReflectivityLoopFrame(0);
-    if (splitViewActive && compareMap && compareLoopFrames.length) showCompareLoopFrame(0);
+    if (splitViewActive && compareMap && compareLoopFrames.length) showCompareLoopFrame(compareFrameIndexFor(reflectivityLoopFrames[0].ms));
     hideReflectivityLoopLoadProgress();
     runReflectivityLoopTimer();
   } catch (error) {
@@ -1865,7 +1878,7 @@ function runReflectivityLoopTimer() {
     try {
       const next = reflectivityLoopIndex+1;
       showReflectivityLoopFrame(next);
-      if (splitViewActive && compareMap && compareLoopFrames.length) showCompareLoopFrame(next);
+      if (splitViewActive && compareMap && compareLoopFrames.length) showCompareLoopFrame(compareFrameIndexFor(reflectivityLoopFrames[reflectivityLoopIndex].ms));
     } catch (error) {
       stopReflectivityLoop(true,true);
       const label=document.getElementById('refl-loop-label');
@@ -1897,11 +1910,7 @@ function showPausedRadarFrame(index) {
   try {
     showReflectivityLoopFrame(index);
     if (splitViewActive && compareMap && compareLoopFrames.length) {
-      // The two panes can have different scan times, so match by clock rather than by position.
-      const ms = reflectivityLoopFrames[reflectivityLoopIndex].ms;
-      let match = 0;
-      compareLoopFrames.forEach((frame,i)=>{ if (Math.abs(frame.ms-ms) < Math.abs(compareLoopFrames[match].ms-ms)) match = i; });
-      showCompareLoopFrame(match);
+      showCompareLoopFrame(compareFrameIndexFor(reflectivityLoopFrames[reflectivityLoopIndex].ms));
     }
   } catch (error) {
     console.warn('Radar frame step failed:',error);
@@ -1965,27 +1974,21 @@ function stopReflectivityLoop(restoreLive = true, clearCache = true) {
 
 function setRadarType(type) {
   if (type !== radarType) {
+    // Restore the right map's live image too if a loop was running on it.
+    const looping = reflectivityLoopPlaying || reflectivityLoopPaused || reflectivityLoopStarting;
     stopReflectivityLoop(false, true);
+    if (looping && splitViewActive) buildCompareRadarLayer();
     reflectivityLoopFrames = [];
     reflectivityLoopConfigKey = null;
   }
-  if (splitViewActive && (type === 'velocity' || type === 'hclass')) { setSplitRadarProduct(type === 'hclass' ? 'hclass' : 'velocity'); return; }
   radarType = type;
-  if (LIVE_RADAR_TYPES.includes(type)) lastLiveRadarType = type;
-  Object.entries(RADAR_TYPE_BUTTONS).forEach(([t, id]) => document.getElementById(id)?.classList.toggle('on', t === type));
-  updateRadarModeTabs();
-  const velRow=document.getElementById('vel-station-row'), loopRow=document.getElementById('refl-loop-row'), hydroLegend=document.getElementById('hydro-legend');
-  if (velRow) velRow.style.display = (STATION_RADAR_TYPES.includes(type) && type !== 'level2') ? 'block' : 'none';
-  if (loopRow) loopRow.style.display = LIVE_RADAR_TYPES.includes(type) ? 'flex' : 'none';
-  if (hydroLegend) hydroLegend.classList.toggle('active', type === 'hclass' || (splitViewActive && splitRadarProduct === 'hclass'));
-  updateMrmsLegend(type);
-  updateHydroInspectAvailability();
+  if (LIVE_RADAR_TYPES.includes(type)) lastLiveRadarType.left = type;
   applyAllRadarLayers(); buildStationMarkers(); buildStationLegend();
   updateRadarTime(type === 'level2' || type === 'hrrr');
   const frames=document.getElementById('radar-frames');
   const frameLabels = { composite:'COMP REFL', hclass:'HYDRO CLASS', echotops:'ECHO TOPS', ptype:'PRECIP TYPE', level2:'LEVEL II', hrrr:'FUTURE' };
   if(frames) frames.textContent = frameLabels[type] || (type === 'velocity' || type === 'srbref' ? selectedVelStation.toUpperCase() + (type === 'srbref' ? ' SUPER-RES' : '') : 'NWS LIVE');
-  document.dispatchEvent?.(new CustomEvent('aw:radar-product'));
+  syncRadarControls();
 }
 
 function updateRadarTime(labelOnly) {
@@ -2005,10 +2008,12 @@ function updateRadarTime(labelOnly) {
 }
 
 function refreshRadar() {
+  // Add-on modes refresh themselves (new volume / new model run) instead of rebuilding WMS layers.
+  new Set([radarType, splitViewActive ? splitRadarProduct : null]).forEach(type => {
+    if (type === 'level2' || type === 'hrrr') window.AWX?.[type]?.refresh?.();
+  });
   if (radarType === 'level2' || radarType === 'hrrr') {
-    // Add-on modes refresh themselves (new volume / new model run) instead of rebuilding WMS layers.
-    const mod = window.AWX && window.AWX[radarType];
-    if (mod && mod.refresh) mod.refresh();
+    if (reflectivityLoopPlaying || reflectivityLoopPaused || reflectivityLoopStarting) stopReflectivityLoop(false);
     if (splitViewActive) buildCompareRadarLayer();
     updateRadarTime(true);
     return;
@@ -3679,7 +3684,7 @@ async function toggleLayer(name, forceState) {
   layersOn[name] = typeof forceState === 'boolean' ? forceState : !layersOn[name];
   const on=layersOn[name];
   switch(name) {
-    case 'cityLimits': if(cityLimitLayer) on ? cityLimitLayer.addTo(map) : map.removeLayer(cityLimitLayer); break;
+    case 'cityLimits': if(cityLimitLayer) on ? cityLimitLayer.addTo(map) : map.removeLayer(cityLimitLayer); syncCompareCityLimits(); break;
     case 'fireStations':
       if (on && !fireStationLayer) await ensureFriscoLayer('fireStations');
       if(fireStationLayer) on ? fireStationLayer.addTo(map) : map.removeLayer(fireStationLayer);
@@ -4199,7 +4204,7 @@ function getHydroInspectContext(clientX, clientY) {
     return { mapObj: compareMap, station: selectedStation, layerName, pane: 'split' };
   }
 
-  if (radarType === 'hclass') {
+  if (!inCompare && radarType === 'hclass') {
     const layerName = getLayerName(selectedStation, 'hclass');
     if (!layerName) {
       hydroDebugLog(`Inspect context failed: no Hydro layer name for main station ${selectedStation.id}.`, 'warn');
@@ -4478,18 +4483,12 @@ document.querySelectorAll('.rtype-btn.has-help, .radar-mode-btn.has-help').forEa
   btn.addEventListener('blur', hideRadarHelp);
 });
 
-document.getElementById('rtype-refl').addEventListener('click',()=>{ setRadarType('reflectivity'); });
-document.getElementById('rtype-comp').addEventListener('click',()=>{ setRadarType('composite'); });
-document.getElementById('rtype-hydro').addEventListener('click',()=>{ setRadarType('hclass'); });
-document.getElementById('rtype-vel').addEventListener('click', ()=>{ setRadarType('velocity'); });
-document.getElementById('rtype-srbref')?.addEventListener('click', ()=>{ setRadarType('srbref'); });
-document.getElementById('rtype-etop')?.addEventListener('click', ()=>{ setRadarType('echotops'); });
-document.getElementById('rtype-ptype')?.addEventListener('click', ()=>{ setRadarType('ptype'); });
+Object.entries(RADAR_TYPE_BUTTONS).forEach(([type, id]) => {
+  document.getElementById(id)?.addEventListener('click', () => setPaneRadarType(controlPane, type));
+});
 ['live', 'level2', 'hrrr'].forEach(mode => {
   document.getElementById('rmode-' + mode)?.addEventListener('click', () => setRadarMode(mode));
 });
-document.getElementById('split-btn-velocity')?.addEventListener('click',()=>setSplitRadarProduct('velocity'));
-document.getElementById('split-btn-hydro')?.addEventListener('click',()=>setSplitRadarProduct('hclass'));
 document.getElementById('refl-loop-play')?.addEventListener('click', () => {
   if (reflectivityLoopStarting) {
     stopReflectivityLoop(true);
@@ -4636,7 +4635,9 @@ setInterval(()=>{if(!document.hidden)loadAlerts();},60000);
 document.addEventListener('selectVelStation',e=>{
   selectedVelStation=e.detail;
   stopReflectivityLoop(true, true);
-  if(!STATION_RADAR_TYPES.includes(radarType)){setRadarType('velocity');}
+  const rightUsesStation=splitViewActive&&STATION_RADAR_TYPES.includes(splitRadarProduct);
+  // Picking a radar site needs a product that uses one. In split view that goes on the right map.
+  if(!STATION_RADAR_TYPES.includes(radarType)&&!rightUsesStation)setPaneRadarType(splitViewActive?'right':'left','velocity');
   else{applyAllRadarLayers();if(splitViewActive&&compareMap)buildCompareRadarLayer();buildStationMarkers();buildStationLegend();updateRadarTime();}
   map.closePopup();
 });

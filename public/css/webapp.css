@@ -153,6 +153,8 @@ html.webapp-mode .k-menu-tile { display: flex; flex-direction: column; align-ite
 html.webapp-mode .k-menu-tile .k-icon { color: var(--k-accent); }
 html.webapp-mode .k-alert-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 18px; }
 html.webapp-mode .k-alert-options button { white-space: normal; }
+html.webapp-mode #webapp-sheet .k-alert-scope { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+html.webapp-mode #webapp-sheet .k-alert-scope button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html.webapp-mode .k-status-note { padding: 16px; border: 1px solid var(--k-line); border-radius: 12px; background: #1a2a3b; font-size: 16px; line-height: 1.5; margin-bottom: 16px; }
 html.webapp-mode .k-alert-status { font-size: 14px; line-height: 1.6; color: var(--k-muted); margin-bottom: 16px; }
 /* Reuse the real controls and their existing data and handlers. */
@@ -259,6 +261,17 @@ html.webapp-mode #webapp-sheet .al-exp, html.webapp-mode #webapp-sheet .al-toggl
 html.webapp-mode #webapp-sheet .al-full-text { font-size: 16px; line-height: 1.6; }
 html.webapp-mode #webapp-sheet .no-alerts { display: block; font-size: 17px; line-height: 1.6; color: #b4e7cc; padding: 22px 16px; border: 1px solid #375a49; border-radius: 12px; background: #1c3229; }
 html.webapp-mode #webapp-sheet #hud-alerts .al-item.expanded { max-height: none !important; overflow: visible !important; }
+/* Rules for the old floating panel shrink alert cards to 8px. A warning has to be readable. */
+html.webapp-mode #webapp-sheet #hud-alerts .al-item { padding: 16px !important; margin-bottom: 14px !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-event { font-size: 17px !important; letter-spacing: 0 !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-head { display: block !important; font-size: 16px !important; line-height: 1.5 !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-exp, html.webapp-mode #webapp-sheet #hud-alerts .al-toggle-hint { display: block !important; font-size: 13px !important; margin-top: 8px !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-toggle-hint { color: var(--k-muted); letter-spacing: 0; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-item.expanded > .al-toggle-hint { display: none !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-meta { grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-meta-label, html.webapp-mode #webapp-sheet #hud-alerts .al-meta-value, html.webapp-mode #webapp-sheet #hud-alerts .al-section-title { font-size: 13px; line-height: 1.5; letter-spacing: 0; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-description { max-height: none !important; font-size: 15px; line-height: 1.55; padding: 12px; }
+html.webapp-mode #webapp-sheet .k-alert-options .lbtn { min-height: var(--k-target) !important; font-size: 15px !important; }
 html.webapp-mode #webapp-sheet .station-tag { min-height: var(--k-target); display: inline-flex; align-items: center; padding: 10px; font-size: 14px; }
 html.webapp-mode #webapp-sheet .hrrr-slider { min-height: 56px; }
 html.webapp-mode #webapp-sheet input[type="range"]::-webkit-slider-thumb { width: 28px; height: 28px; }

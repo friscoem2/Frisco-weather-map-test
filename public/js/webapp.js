@@ -61,8 +61,9 @@
         <div class="k-page" data-k-page="layers" hidden><p class="k-note">Tap a group to expand it. Highlighted buttons are on.</p></div>
         <div class="k-page" data-k-page="weather" hidden></div>
         <div class="k-page" data-k-page="alerts" hidden>
-          <div class="k-alert-status" id="k-alert-status" role="status">Checking nearby warnings and watches…</div>
+          <div class="k-alert-status" id="k-alert-status" role="status">Checking warnings and watches…</div>
           <div class="k-section-title">Show polygons on the map</div><div class="k-alert-options" id="k-alert-options"></div>
+          <div class="wx-seg k-alert-scope" id="k-alert-scope" role="group" aria-label="Alerts to list"><button type="button" class="on" data-alert-scope="near"></button><button type="button" data-alert-scope="national">Nationwide</button></div>
         </div>
         <div class="k-page" data-k-page="more" hidden>
           <div class="k-menu-grid">
@@ -135,7 +136,7 @@
     radar:['Radar','Choose what appears on the map'],
     layers:['Overlays & tools','Turn layers on, then refresh them here'],
     weather:['Current conditions','Latest available NWS observation'],
-    alerts:['Nearby alerts','NWS warnings and watches for your selected area'],
+    alerts:['Alerts','NWS warnings and watches near your city and nationwide'],
     more:['More','Location, display preferences, and refresh'],
     location:['Change location','Search another city'],
     settings:['Map settings','Make the map work for you']
@@ -336,10 +337,9 @@
       if (alerts) {
         const count=alerts.warnings+alerts.watches;
         write('k-alert-count',alerts.updatedAt && count>0 ? String(count) : '');
-        let message='Checking nearby warnings and watches…';
-        if (alerts.phase==='unavailable') message='Alert feed unavailable. Try Refresh weather in More. Previous alerts may be out of date.';
-        else if (alerts.updatedAt) message=(count ? alerts.warnings+' warning'+(alerts.warnings===1?'':'s')+' · '+alerts.watches+' watch'+(alerts.watches===1?'':'es') : 'No nearby warnings or watches') + ' within '+alerts.radius+' miles. '+(alerts.phase==='loading'?'Refreshing…':'Checked '+new Date(alerts.updatedAt).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'})+'.');
-        write('k-alert-status',message);
+        write('k-alert-status',window.AlertsModel.status(alerts));
+        document.querySelectorAll('[data-alert-scope]').forEach(button=>button.classList.toggle('on',button.dataset.alertScope===alerts.listScope));
+        document.querySelector('[data-alert-scope="near"]').textContent='Near '+alerts.city;
       }
       root.querySelectorAll('button[aria-pressed]').forEach(button => {
         if (button.closest('.k-nav')) return;
@@ -360,6 +360,7 @@
   const observer=new MutationObserver(updateSoon);
   watchedIds.forEach(id=>{ if(byId(id))observer.observe(byId(id),{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']}); });
   document.addEventListener('aw:alertschange',updateSoon);
+  byId('k-alert-scope').addEventListener('click',event=>{ const scope=event.target.closest('[data-alert-scope]')?.dataset.alertScope; if(scope)window.AW?.webapp?.setAlertScope(scope); });
   document.addEventListener('aw:radar-product',updateSoon);
   stacked.addEventListener?.('change',updateSoon);
   document.addEventListener('aw:focus-map',()=>setPage('map'));

@@ -34,12 +34,10 @@ let mirrorMarkerOnCompare = null;
 let warningLayer = null, watchLayer = null;
 let riverGaugeLayer = null, riverGaugeFetchController = null, riverGaugeCount = 0;
 let riverGaugeCoverage=null,riverGaugeFetchedAt=0,riverGaugeRecords=[];
-let localAlertFeatures = [];
-let alertDataState = { phase: 'loading', updatedAt: null };
+// scope is 'national', or a state's postal code when only that state's list would load.
+let alertDataState = { phase: 'loading', updatedAt: null, scope: 'national' };
 let alertFeatureIndex = new Map();
-let alertLayerIndex = new Map();
 const countyGeometryCache = new Map();
-let alertPolygonRenderToken = 0;
 let currentWatchedAlerts = [];
 let cityLimitLayer = null;
 let fireStationLayer = null, fireDistrictLayer = null;
@@ -106,16 +104,19 @@ window.AW = Object.assign(window.AW || {}, {
       return Promise.allSettled(jobs);
     },
     syncSettings: () => syncSettingsControls(),
-    showAlerts: () => {
-      activeAlertPanelType = 'both';
-      if (alertDataState.updatedAt && alertDataState.phase !== 'unavailable') renderAlerts(nearbyAlertFeatures);
-    },
+    showAlerts: () => renderAlerts(),
+    setAlertScope: scope => { alertListScope = scope === 'national' ? 'national' : 'near'; renderAlerts(); document.dispatchEvent(new CustomEvent('aw:alertschange')); },
     getAlertFeatures: () => [...(nearbyAlertFeatures || [])],
     getAlerts: () => ({
       ...alertDataState,
+      listScope: alertListScope,
       radius: ALERT_PANEL_RADIUS_MILES,
-      warnings: (nearbyAlertFeatures || []).filter(f => alertTypeForFeature(f) === 'warnings').length,
-      watches: (nearbyAlertFeatures || []).filter(f => alertTypeForFeature(f) === 'watches').length
+      city: selectedCityContext.city,
+      place: [selectedCityContext.city, selectedCityContext.state].filter(Boolean).join(', '),
+      tracking: !!getUserLocationContext(),
+      ...countAlertTypes(nearbyAlertFeatures),
+      national: countAlertTypes(currentWatchedAlerts),
+      unplaced: currentWatchedAlerts.filter(alert => !alertShapes(alert).length).length
     })
   }
 });
@@ -1102,8 +1103,7 @@ const STATE_FIPS = {AL:'01',AK:'02',AZ:'04',AR:'05',CA:'06',CO:'08',CT:'09',DE:'
 const STATE_NAMES = {ALABAMA:'AL',ALASKA:'AK',ARIZONA:'AZ',ARKANSAS:'AR',CALIFORNIA:'CA',COLORADO:'CO',CONNECTICUT:'CT',DELAWARE:'DE','DISTRICT OF COLUMBIA':'DC',FLORIDA:'FL',GEORGIA:'GA',HAWAII:'HI',IDAHO:'ID',ILLINOIS:'IL',INDIANA:'IN',IOWA:'IA',KANSAS:'KS',KENTUCKY:'KY',LOUISIANA:'LA',MAINE:'ME',MARYLAND:'MD',MASSACHUSETTS:'MA',MICHIGAN:'MI',MINNESOTA:'MN',MISSISSIPPI:'MS',MISSOURI:'MO',MONTANA:'MT',NEBRASKA:'NE',NEVADA:'NV','NEW HAMPSHIRE':'NH','NEW JERSEY':'NJ','NEW MEXICO':'NM','NEW YORK':'NY','NORTH CAROLINA':'NC','NORTH DAKOTA':'ND',OHIO:'OH',OKLAHOMA:'OK',OREGON:'OR',PENNSYLVANIA:'PA','RHODE ISLAND':'RI','SOUTH CAROLINA':'SC','SOUTH DAKOTA':'SD',TENNESSEE:'TN',TEXAS:'TX',UTAH:'UT',VERMONT:'VT',VIRGINIA:'VA',WASHINGTON:'WA','WEST VIRGINIA':'WV',WISCONSIN:'WI',WYOMING:'WY'};
 function setCitySearchStatus(text, mode){const el=document.getElementById('city-search-status');if(!el)return;el.textContent=text;el.classList.toggle('err',mode==='err');el.classList.toggle('ok',mode==='ok');}
 function setConditionsTitle(city,state){const title=document.querySelector('#hud-cond .hud-title');if(!title)return;const label=[city,state].filter(Boolean).join(', ').toUpperCase();title.innerHTML='<div class="dot g"></div>CONDITIONS · '+(label||'CURRENT LOCATION');}
-function clearNwsAlertsForNonTexas(city,state){currentWatchedAlerts=[];localAlertFeatures=[];alertFeatureIndex.clear();alertLayerIndex.clear();if(warningLayer){try{map.removeLayer(warningLayer);}catch(e){} warningLayer=null;}if(watchLayer){try{map.removeLayer(watchLayer);}catch(e){} watchLayer=null;}const list=document.getElementById('alert-list');if(list){list.innerHTML='<div class="no-alerts"><div class="dot g"></div>NWS ALERTS CLEARED · '+String(city||'SELECTED CITY').toUpperCase()+', '+String(state||'').toUpperCase()+' IS OUTSIDE TEXAS</div>';}const dot=document.getElementById('alert-dot');if(dot){dot.className='dot g';}const hud=document.getElementById('hud-alerts');if(hud)hud.classList.remove('alert-active');}
-function updateSelectedCityContext(city,state,layer){let center=map.getCenter();try{if(layer&&layer.getBounds&&layer.getBounds().isValid())center=layer.getBounds().getCenter();}catch(e){}selectedCityContext={city:city||'Selected City',state:String(state||'').toUpperCase(),lat:center.lat,lng:center.lng};setConditionsTitle(selectedCityContext.city,selectedCityContext.state);syncFriscoLayerAvailability();loadConditions();loadAlerts();}
+function updateSelectedCityContext(city,state,layer){let center=map.getCenter();try{if(layer&&layer.getBounds&&layer.getBounds().isValid())center=layer.getBounds().getCenter();}catch(e){}selectedCityContext={city:city||'Selected City',state:String(state||'').toUpperCase(),lat:center.lat,lng:center.lng};setConditionsTitle(selectedCityContext.city,selectedCityContext.state);syncFriscoLayerAvailability();loadConditions();moveAlertsToSelectedCity();}
 function normalizeCitySearchText(v){return String(v||'').trim().replace(/\s+/g,' ');}
 function parseCityStateSearch(raw){const q=normalizeCitySearchText(raw);if(!q)return null;let city='',state='';if(q.includes(',')){const parts=q.split(',').map(x=>normalizeCitySearchText(x)).filter(Boolean);city=parts[0]||'';state=(parts[1]||'').toUpperCase();}else{const parts=q.split(' ');const last=String(parts[parts.length-1]||'').toUpperCase();const lastTwo=parts.length>=2?String(parts.slice(-2).join(' ')).toUpperCase():'';if(STATE_FIPS[last]){state=last;city=parts.slice(0,-1).join(' ');}else if(STATE_NAMES[lastTwo]){state=STATE_NAMES[lastTwo];city=parts.slice(0,-2).join(' ');}else{city=q;state='';}}state=STATE_NAMES[state]||state;if(state)state=state.replace(/[^A-Z]/g,'');return{city:city.replace(/\s+(city|town|village|borough)$/i,''),state};}
 function sqlQuote(v){return String(v||'').replace(/'/g,"''");}
@@ -1123,7 +1123,7 @@ function refitMapToCityLimitLayer(layer,animate){
     map.fitBounds(bounds.pad(0.18),{animate:animate!==false,duration:.65});
   }
 }
-async function searchCityBoundaryAndTower(raw){const parsed=parseCityStateSearch(raw);if(!parsed||!parsed.city||!parsed.state){setCitySearchStatus('USE CITY, ST','err');return;}if(citySearchController)citySearchController.abort();citySearchController=new AbortController();setCitySearchStatus('SEARCHING…');try{const data=await fetchCityBoundary(parsed.city,parsed.state,citySearchController.signal);const layer=replaceCityLimitBoundary(data,parsed.city,parsed.state);updateSelectedCityContext(parsed.city,parsed.state,layer);selectNearestTowerForCity(layer);refitMapToCityLimitLayer(layer,true);setTimeout(()=>refitMapToCityLimitLayer(layer,true),180);setTimeout(()=>refitMapToCityLimitLayer(layer,false),520);}catch(err){if(err.name==='AbortError')return;console.warn('City search failed:',err);setCitySearchStatus(err.message||'NOT FOUND','err');}}
+async function searchCityBoundaryAndTower(raw){const parsed=parseCityStateSearch(raw);if(!parsed||!parsed.city||!parsed.state){setCitySearchStatus('USE CITY, ST','err');return false;}if(citySearchController)citySearchController.abort();citySearchController=new AbortController();setCitySearchStatus('SEARCHING…');try{const data=await fetchCityBoundary(parsed.city,parsed.state,citySearchController.signal);const layer=replaceCityLimitBoundary(data,parsed.city,parsed.state);updateSelectedCityContext(parsed.city,parsed.state,layer);selectNearestTowerForCity(layer);refitMapToCityLimitLayer(layer,true);setTimeout(()=>refitMapToCityLimitLayer(layer,true),180);setTimeout(()=>refitMapToCityLimitLayer(layer,false),520);return true;}catch(err){if(err.name==='AbortError')return null;console.warn('City search failed:',err);setCitySearchStatus(err.message||'NOT FOUND','err');return false;}}
 
 function getSavedCityText(){try{return localStorage.getItem(SAVED_CITY_KEY)||'';}catch(e){return ''}}
 function saveCityText(text){try{localStorage.setItem(SAVED_CITY_KEY, normalizeCitySearchText(text));}catch(e){}}
@@ -1144,10 +1144,14 @@ function initCitySearch(){
       e.preventDefault();
       const cityText=normalizeCitySearchText(setInput.value);
       if(!cityText){ if(setStatus)setStatus.textContent='Enter a city as City, ST.'; return; }
+      const before=getSavedCityText();
       saveCityText(cityText);
       if(input) input.value=cityText;
       if(setStatus)setStatus.textContent='Saved. Loading '+cityText+' as your home city…';
-      await searchCityBoundaryAndTower(cityText);
+      const moved=await searchCityBoundaryAndTower(cityText);
+      const place=[selectedCityContext.city,selectedCityContext.state].join(', ');
+      if(moved===false)saveCityText(before);
+      if(setStatus&&moved!==null)setStatus.textContent=moved?'Saved. Alerts, radar and conditions now follow '+place+'.':'Couldn’t load '+cityText+'. Still showing '+place+'. Check the spelling (City, ST) and try again.';
       closeFloatingPanels();
     });
   }
@@ -2156,7 +2160,7 @@ window.openRiverGaugeFromPopup=function(gaugeId){const feature=riverGaugeRecords
 
 // ── ALERT FILTERS ─────────────────────────────────────────────────────────────
 // These are the national warning/watch products that will be drawn on the map.
-// The HUD remains focused on the local DFW area so it does not become noisy.
+// Each list runs from most to least serious. The nearby list follows the selected city.
 
 const WATCHED_WARNING_TYPES = [
   'Tornado Warning',
@@ -2213,84 +2217,12 @@ function isWatchedWatch(event) {
   return matchesAlertType(event, WATCHED_WATCH_TYPES);
 }
 
-function isLocalDFWAlert(feature) {
-  const p = feature.properties || {};
-  const area = (p.areaDesc || '').toLowerCase();
-  const geocode = p.geocode || {};
-
-  // NWS geocode SAME county codes for the local North Texas watch area:
-  // Collin TX    = 048085
-  // Dallas TX    = 048113
-  // Denton TX    = 048121
-  // Ellis TX     = 048139
-  // Hunt TX      = 048231
-  // Kaufman TX   = 048257
-  // Rockwall TX  = 048397
-  // Johnson TX   = 048251
-  // Jack TX      = 048237
-  // Parker TX    = 048367
-  // Montague TX  = 048337
-  // Clay TX      = 048077
-  // Tarrant TX   = 048439
-  // Wise TX      = 048497
-  const localSameCodes = new Set([
-    '048085', // Collin
-    '048113', // Dallas
-    '048121', // Denton
-    '048139', // Ellis
-    '048231', // Hunt
-    '048257', // Kaufman
-    '048397', // Rockwall
-    '048251', // Johnson
-    '048237', // Jack
-    '048367', // Parker
-    '048337', // Montague
-    '048077', // Clay
-    '048439', // Tarrant
-    '048497'  // Wise
-  ]);
-
-  const sameCodes = Array.isArray(geocode.SAME) ? geocode.SAME : [];
-  if (sameCodes.some(code => localSameCodes.has(String(code)))) {
-    return true;
-  }
-
-  // Fallback for areaDesc text. Require TX/Texas context so same-name counties in other states do not match.
-  const hasTexasContext =
-    /tx/.test(area) ||
-    /texas/.test(area) ||
-    area.includes(', tx') ||
-    area.includes(', texas');
-
-  if (!hasTexasContext) return false;
-
-  const localCountyNames = [
-    'collin',
-    'dallas',
-    'denton',
-    'ellis',
-    'hunt',
-    'kaufman',
-    'rockwall',
-    'johnson',
-    'jack',
-    'parker',
-    'montague',
-    'clay',
-    'tarrant',
-    'wise',
-    'frisco'
-  ];
-
-  return localCountyNames.some(name => area.includes(name));
-}
-
-
 // ── ALERT PROXIMITY FILTERING ────────────────────────────────────────────────
 let ALERT_PANEL_RADIUS_MILES = Number(localStorage.getItem(ALERT_RADIUS_KEY) || 150);
 let alertPanelRefreshTimer = null;
 let nearbyAlertFeatures = [];
-let activeAlertPanelType = null;
+let alertListScope = 'near';
+let activeAlertPanelType = document.documentElement.classList.contains('webapp-mode') ? 'both' : null;
 const acknowledgedAlertIds = { warnings:new Set(), watches:new Set() };
 
 function getUserLocationContext() {
@@ -2472,27 +2404,15 @@ function cloneFeatureWithProximity(feature, proximity) {
   };
 }
 
-async function getDistanceGeometryFeaturesForAlert(alert) {
-  if (!alert) return [];
-  if (alert.geometry) return [alert];
-
-  // Many NWS watches are county-based and do not include native polygons.
-  // Use the same Census county fallback used by the map shading so the side panel can still detect nearby watches.
-  if (isWatchedWatch(alert.properties?.event || '')) {
-    return await buildWatchCountyFallbackFeatures([alert]);
-  }
-
-  return [];
-}
-
-async function filterAlertsByProximity(alerts) {
+// Synchronous on purpose: a list worked out for the previous city can never land on top of the new one.
+function filterAlertsByProximity(alerts) {
   const contexts = getAlertReferenceContexts();
   const out = [];
 
   if (!contexts.length) return out;
 
   for (const alert of alerts || []) {
-    const distanceFeatures = await getDistanceGeometryFeaturesForAlert(alert);
+    const distanceFeatures = alertShapes(alert);
     let best = null;
 
     for (const ctx of contexts) {
@@ -2512,9 +2432,11 @@ async function filterAlertsByProximity(alerts) {
     if (best) out.push(cloneFeatureWithProximity(alert, best));
   }
 
+  // Tornado warnings, then other warnings, then watches; nearest first within each.
+  const order = event => event.startsWith('Tornado Warning') ? 0 : isWatchedWarning(event) ? 1 : 2;
   out.sort((a, b) => {
-    const aw = isWatchedWarning(a.properties?.event || '') ? 0 : 1;
-    const bw = isWatchedWarning(b.properties?.event || '') ? 0 : 1;
+    const aw = order(a.properties?.event || '');
+    const bw = order(b.properties?.event || '');
     if (aw !== bw) return aw - bw;
     return (a.properties?.proximity?.miles ?? Infinity) - (b.properties?.proximity?.miles ?? Infinity);
   });
@@ -2529,6 +2451,12 @@ function alertTypeForFeature(feature) {
   return 'other';
 }
 
+function countAlertTypes(alerts) {
+  const counts = { warnings: 0, watches: 0 };
+  for (const alert of alerts || []) { const type = alertTypeForFeature(alert); if (type in counts) counts[type]++; }
+  return counts;
+}
+
 function getNearbyAlertIds(type) {
   return (nearbyAlertFeatures || [])
     .filter(f => alertTypeForFeature(f) === type)
@@ -2541,11 +2469,7 @@ function acknowledgeAlertType(type) {
 }
 
 function updateAlertButtonBadges() {
-  const counts = { warnings:0, watches:0 };
-  (nearbyAlertFeatures || []).forEach(f => {
-    const type = alertTypeForFeature(f);
-    if (counts[type] !== undefined) counts[type]++;
-  });
+  const counts = countAlertTypes(nearbyAlertFeatures);
 
   [
     ['warnings', 'warning-count-badge'],
@@ -2567,7 +2491,8 @@ function setAlertPanelVisibility() {
   const card = document.getElementById('hud-alerts');
   if (!card) return;
   const anyOpen = !!(layersOn.warnings || layersOn.watches);
-  activeAlertPanelType = layersOn.warnings && layersOn.watches ? 'both' : layersOn.warnings ? 'warnings' : layersOn.watches ? 'watches' : null;
+  // The Alerts page lists both kinds whatever is drawn on the map.
+  activeAlertPanelType = document.documentElement.classList.contains('webapp-mode') ? 'both' : layersOn.warnings && layersOn.watches ? 'both' : layersOn.warnings ? 'warnings' : layersOn.watches ? 'watches' : null;
   card.classList.toggle('hidden', !anyOpen);
 
   // PATCH: keep NWS Alerts above the side-nested Current Conditions tab.
@@ -2581,107 +2506,115 @@ function setAlertPanelVisibility() {
   if (condHead) condHead.style.zIndex = anyOpen ? '601' : '';
 
   if (anyOpen) {
-    renderAlerts(nearbyAlertFeatures);
+    renderAlerts();
     if (layersOn.warnings) acknowledgeAlertType('warnings');
     if (layersOn.watches) acknowledgeAlertType('watches');
   }
 }
 
+function refreshNearbyAlerts() {
+  if (!alertDataState.updatedAt) return;
+  nearbyAlertFeatures = filterAlertsByProximity(currentWatchedAlerts);
+  updateAlertButtonBadges();
+  if (activeAlertPanelType) renderAlerts();
+  document.dispatchEvent(new CustomEvent('aw:alertschange'));
+}
+
+// For changes that arrive in bursts, such as GPS fixes.
 function scheduleAlertPanelRefresh() {
-  if (!currentWatchedAlerts || !currentWatchedAlerts.length) return;
   clearTimeout(alertPanelRefreshTimer);
-  alertPanelRefreshTimer = setTimeout(async () => {
-    try {
-      nearbyAlertFeatures = await filterAlertsByProximity(currentWatchedAlerts);
-      updateAlertButtonBadges();
-      if (activeAlertPanelType) renderAlerts(nearbyAlertFeatures);
-    } catch (e) {
-      console.warn('Unable to refresh nearby alert panel:', e);
-    }
-  }, 350);
+  alertPanelRefreshTimer = setTimeout(refreshNearbyAlerts, 350);
+}
+
+// The national list already covers every city, so a move only needs re-sorting by distance. If just one state's
+// list had loaded, that state may be the wrong one now.
+const alertsCoverSelectedCity = () => alertDataState.scope === 'national' || alertDataState.scope === selectedCityContext.state;
+async function moveAlertsToSelectedCity() {
+  refreshNearbyAlerts();
+  await loadAlerts();
+  if (alertDataState.updatedAt && !alertsCoverSelectedCity()) await loadAlerts();
 }
 
 // ── ALERTS ────────────────────────────────────────────────────────────────────
 let alertsPromise=null;
 function loadAlerts() {
   if(alertsPromise)return alertsPromise;
-  if(alertDataState.updatedAt && Date.now()-alertDataState.updatedAt<60000){scheduleAlertPanelRefresh();return Promise.resolve();}
+  // Checked every 60 seconds; a full minute here would skip every other check.
+  if(alertDataState.updatedAt && alertsCoverSelectedCity() && Date.now()-alertDataState.updatedAt<45000)return Promise.resolve();
   alertsPromise=fetchAlertsSnapshot().finally(()=>{alertsPromise=null;});return alertsPromise;
 }
+async function requestAlertList(state) {
+  const response = await fetch(AlertsModel.listUrl(WATCHED_ALERT_TYPES, state), { signal: AbortSignal.timeout(25000) });
+  if (!response.ok) throw new Error('NWS alert list HTTP ' + response.status);
+  const data = await response.json();
+  if (!Array.isArray(data.features)) throw new Error('NWS alert list was not readable');
+  return data.features.filter(feature => isWatchedAlertType(feature.properties?.event));
+}
+
 async function fetchAlertsSnapshot() {
   alertDataState = { ...alertDataState, phase: 'loading' };
   document.dispatchEvent(new CustomEvent('aw:alertschange'));
   setAlertPolygonLoading(true, 'LOADING NWS WATCHES / WARNINGS');
   try {
-    let data;
-
+    let alerts, scope = 'national';
     try {
-      // National active alerts.
-      // This allows the map to draw all watched warning/watch polygons nationwide.
-      const nationalRes = await fetch('https://api.weather.gov/alerts/active?status=actual');
-
-      if (!nationalRes.ok) {
-        throw new Error(`National alerts request failed: ${nationalRes.status}`);
-      }
-
-      data = await nationalRes.json();
+      alerts = await requestAlertList();
     } catch (nationalErr) {
-      console.warn('National NWS alerts unavailable, falling back to Texas only:', nationalErr);
-
-      // Fallback keeps the Frisco/DFW map useful if weather.gov blocks or throttles the national request.
-      const txRes = await fetch('https://api.weather.gov/alerts/active/area/TX');
-
-      if (!txRes.ok) {
-        throw new Error(`Texas alerts request failed: ${txRes.status}`);
+      // NWS is sometimes slow to answer. For a few minutes, the last national list minus whatever has ended is worth
+      // more than one state's. The page keeps showing when it was checked.
+      if (alertDataState.scope === 'national' && Date.now() - alertDataState.updatedAt < 300000) {
+        console.warn('National NWS alerts slow to answer, keeping the last list:', nationalErr);
+        currentWatchedAlerts = currentWatchedAlerts.filter(alert => AlertsModel.active(alert, Date.now()));
+        alertDataState = { ...alertDataState, phase: 'ready' };
+        renderAlertPolygons(currentWatchedAlerts);
+        refreshNearbyAlerts();
+        return;
       }
-
-      data = await txRes.json();
+      // One state is better than nothing, but the page has to say that's all it is.
+      const state = selectedCityContext.state;
+      if (!state) throw nationalErr;
+      console.warn('National NWS alerts unavailable, loading ' + state + ' only:', nationalErr);
+      alerts = await requestAlertList(state);
+      scope = state;
     }
-
-    const allFeatures = data.features || [];
-
-    // Only keep the warning/watch products we actually support/color.
-    const watchedAlerts = allFeatures.filter(f => {
-      const event = f.properties?.event || '';
-      return isWatchedAlertType(event);
-    });
-
-    const watchedPolygonAlerts = watchedAlerts.filter(f => !!f.geometry);
-    currentWatchedAlerts = watchedAlerts;
-
-    // The alert panel stays geographically useful by showing watched alerts within
-    // 150 miles of either the searched city center or the user's current location.
-    const nearbyAlerts = await filterAlertsByProximity(watchedAlerts);
-    nearbyAlertFeatures = nearbyAlerts;
-    alertDataState = { phase: 'ready', updatedAt: Date.now() };
-    updateAlertButtonBadges();
-    document.dispatchEvent(new CustomEvent('aw:alertschange'));
-
-    console.log('NWS watched alerts:', {
-      total: allFeatures.length,
-      watched: watchedAlerts.length,
-      polygons: watchedPolygonAlerts.length,
-      nearbyPanel: nearbyAlerts.length,
-      radiusMiles: ALERT_PANEL_RADIUS_MILES,
-      references: getAlertReferenceContexts().map(c => c.label),
-      watches: watchedAlerts.filter(f => isWatchedWatch(f.properties?.event || '')).length,
-      warnings: watchedAlerts.filter(f => isWatchedWarning(f.properties?.event || '')).length
-    });
-
-    if (activeAlertPanelType) renderAlerts(nearbyAlerts);
-    await renderAlertPolygons(watchedAlerts);
-    setAlertPolygonLoading(false);
-
-  } catch(e) {
-    setAlertPolygonLoading(false);
+    currentWatchedAlerts = await addMissingAlertShapes(alerts);
+    alertDataState = { phase: 'ready', updatedAt: Date.now(), scope };
+    renderAlertPolygons(currentWatchedAlerts);
+    refreshNearbyAlerts();
+  } catch (e) {
     console.warn('NWS alerts unavailable:', e);
     alertDataState = { ...alertDataState, phase: 'unavailable' };
+    renderAlerts();
     document.dispatchEvent(new CustomEvent('aw:alertschange'));
-
-    document.getElementById('alert-list').innerHTML =
-      '<div style="font-family:var(--fm);font-size:10px;color:var(--text-dim);text-align:center;padding:6px 0">ALERTS UNAVAILABLE</div>';
+  } finally {
+    setAlertPolygonLoading(false);
   }
 }
+
+// Shapes by alert ID. An alert never changes under the same ID, so each is fetched once.
+const alertShapeCache = new Map();
+async function addMissingAlertShapes(alerts) {
+  const ids = new Set(alerts.map(AlertsModel.capId));
+  for (const id of alertShapeCache.keys()) if (!ids.has(id)) alertShapeCache.delete(id);
+  let placed = AlertsModel.withShapes(alerts, alertShapeCache);
+  const missing = placed.filter(alert => !alert.geometry);
+  if (!missing.length) return placed;
+  try {
+    const response = await fetch(AlertsModel.shapesUrl(missing.map(alert => alert.properties.event)), { signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error('NWS alert shapes HTTP ' + response.status);
+    const data = await response.json();
+    if (data.error) throw new Error(data.error.message);
+    for (const [id, geometry] of AlertsModel.groupShapes(data)) if (ids.has(id)) alertShapeCache.set(id, geometry);
+    placed = AlertsModel.withShapes(alerts, alertShapeCache);
+  } catch (e) {
+    console.warn('NWS alert shapes unavailable, using whole counties:', e);
+  }
+  await loadCountyShapes(placed.filter(alert => !alert.geometry));
+  return placed;
+}
+
+// Where an alert is: its own shape, or the counties it names when it has none.
+const alertShapes = alert => alert.geometry ? [alert] : countyFeaturesForAlert(alert);
 
 
 function getAlertId(feature, fallbackIndex = 0) {
@@ -2701,21 +2634,7 @@ function escapeHTML(value) {
     .replaceAll("'", '&#39;');
 }
 
-function formatAlertTime(value) {
-  if (!value) return '—';
-  try {
-    return new Date(value).toLocaleString('en-US', {
-      timeZone:'America/Chicago',
-      month:'short',
-      day:'numeric',
-      hour:'numeric',
-      minute:'2-digit',
-      hour12:true
-    }) + ' CDT';
-  } catch(e) {
-    return value;
-  }
-}
+const formatAlertTime = value => AlertsModel.clock(value);
 
 function getAlertSourceUrl(feature) {
   return feature.properties?.['@id'] ||
@@ -2724,19 +2643,17 @@ function getAlertSourceUrl(feature) {
          '';
 }
 
-function zoomToAlert(alertId) {
-  const layer = alertLayerIndex.get(alertId);
-  if (!layer) return;
-
-  try {
-    if (typeof layer.getBounds === 'function') {
-      map.fitBounds(layer.getBounds(), { padding:[28, 28], maxZoom:10 });
-    } else if (typeof layer.getLatLng === 'function') {
-      map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 9), { duration:.6 });
-    }
-  } catch(e) {
-    console.warn('Unable to zoom to alert:', e);
+async function zoomToAlert(alertId) {
+  const alert = alertFeatureIndex.get(alertId), type = alertTypeForFeature(alert);
+  const shapes = alert ? alertShapes(alert) : [];
+  if (!shapes.length) return;
+  if (type in layersOn && !layersOn[type]) {
+    await toggleLayer(type, true);
+    document.getElementById('btn-' + type)?.classList.add('on');
+    setAlertPanelVisibility();
   }
+  document.dispatchEvent(new CustomEvent('aw:focus-map'));
+  map.fitBounds(L.geoJSON({ type: 'FeatureCollection', features: shapes }).getBounds(), { padding: [28, 28], maxZoom: 10 });
 }
 
 function openAlertSource(alertId) {
@@ -2751,7 +2668,7 @@ function openAlertSource(alertId) {
 function renderAlertDetails(feature, alertId) {
   const p = feature.properties || {};
   const sourceUrl = getAlertSourceUrl(feature);
-  const hasLayer = alertLayerIndex.has(alertId);
+  const hasShape = alertShapes(feature).length > 0;
   const description = p.description || p.headline || 'No detailed description provided.';
   const instruction = p.instruction || '';
 
@@ -2779,8 +2696,8 @@ function renderAlertDetails(feature, alertId) {
         <div class="al-meta-label">Effective</div>
         <div class="al-meta-value">${escapeHTML(formatAlertTime(p.effective))}</div>
 
-        <div class="al-meta-label">Expires</div>
-        <div class="al-meta-value">${escapeHTML(formatAlertTime(p.expires))}</div>
+        <div class="al-meta-label">Until</div>
+        <div class="al-meta-value">${escapeHTML(AlertsModel.until(p))}</div>
       </div>
 
       <div class="al-section-title">Full Description</div>
@@ -2792,11 +2709,11 @@ function renderAlertDetails(feature, alertId) {
       ` : ''}
 
       <div class="al-actions">
-        ${hasLayer ? `<button class="al-action" data-alert-zoom="${escapeHTML(alertId)}">Zoom to Polygon</button>` : ''}
+        ${hasShape ? `<button class="al-action" data-alert-zoom="${escapeHTML(alertId)}">Show on map</button>` : ''}
         ${sourceUrl ? `<button class="al-action" data-alert-source="${escapeHTML(alertId)}">Open NWS Source</button>` : ''}
       </div>
 
-      <div class="al-toggle-hint">Click card to collapse</div>
+      <div class="al-toggle-hint">Select again to close</div>
     </div>
   `;
 }
@@ -2827,25 +2744,27 @@ function wireAlertCardInteractions() {
   });
 }
 
-function renderAlerts(alerts) {
+const ALERT_LIST_LIMIT = 60;
+function renderAlerts() {
   const list=document.getElementById('alert-list');
   const dot=document.getElementById('alert-dot');
   const card=document.getElementById('hud-alerts');
-  if (document.documentElement.classList.contains('webapp-mode') &&
-      (alertDataState.phase === 'unavailable' || !alertDataState.updatedAt)) {
+  if (alertDataState.phase === 'unavailable' || !alertDataState.updatedAt) {
     list.textContent = alertDataState.phase === 'unavailable'
       ? 'The alert feed is unavailable. Use Refresh weather in More to try again.'
-      : 'Checking nearby warnings and watches…';
+      : 'Checking warnings and watches…';
     return;
   }
 
-  alerts = alerts || [];
+  const wide = alertListScope === 'national';
+  let alerts = wide ? AlertsModel.bySeverity(currentWatchedAlerts, WATCHED_ALERT_TYPES) : nearbyAlertFeatures;
   if (activeAlertPanelType && activeAlertPanelType !== 'both') alerts = alerts.filter(f => alertTypeForFeature(f) === activeAlertPanelType);
-  localAlertFeatures = alerts || [];
 
   if (!alerts.length) {
     const label = activeAlertPanelType === 'warnings' ? 'WARNINGS' : activeAlertPanelType === 'watches' ? 'WATCHES' : 'WARNINGS / WATCHES';
-    list.innerHTML='<div class="no-alerts">✓ NO '+label+' WITHIN '+ALERT_PANEL_RADIUS_MILES+' MILES</div>';
+    const where = !wide ? 'WITHIN ' + ALERT_PANEL_RADIUS_MILES + ' MILES OF ' + String(selectedCityContext.city).toUpperCase()
+      : alertDataState.scope === 'national' ? 'NATIONWIDE' : 'IN ' + alertDataState.scope;
+    list.innerHTML='<div class="no-alerts">✓ NO '+label+' '+escapeHTML(where)+'</div>';
     dot.className='dot g';
     card.classList.remove('alert-active');
     return;
@@ -2854,9 +2773,12 @@ function renderAlerts(alerts) {
   const hasWarn=alerts.some(a=>isWatchedWarning(a.properties?.event || ''));
   const hasWatch=alerts.some(a=>isWatchedWatch(a.properties?.event || ''));
   dot.className=hasWarn?'dot r':hasWatch?'dot y':'dot';
-  card.classList.toggle('alert-active',hasWarn);
+  card.classList.toggle('alert-active',hasWarn&&!wide);
 
-  list.innerHTML=alerts.slice(0,8).map((f, i)=>{
+  // The list is rebuilt every minute; keep whatever the reader has open.
+  const open = new Set([...list.querySelectorAll('.al-item.expanded')].map(item => item.dataset.alertId));
+  const shown = alerts.slice(0, ALERT_LIST_LIMIT);
+  list.innerHTML=shown.map((f, i)=>{
     const p=f.properties || {};
     const alertId = getAlertId(f, i);
     alertFeatureIndex.set(alertId, f);
@@ -2864,27 +2786,25 @@ function renderAlerts(alerts) {
     const isW=isWatchedWarning(p.event || '');
     const isA=isWatchedWatch(p.event || '');
     const cls=isW?'W':isA?'A':'Y';
-    const exp=p.expires?new Date(p.expires).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour12:true,hour:'numeric',minute:'2-digit'}):'—';
     const col = alertPopupColor(p.event || '');
     const prox = p.proximity;
-    const proxLine = prox && Number.isFinite(prox.miles)
-      ? `<div class="al-exp">${Math.round(prox.miles)} MI FROM ${escapeHTML(String(prox.label || prox.source || 'REFERENCE').toUpperCase())}</div>`
-      : '';
+    const placeLine = prox && Number.isFinite(prox.miles)
+      ? `<div class="al-exp">${prox.miles ? Math.max(1, Math.round(prox.miles)) + ' MI FROM ' : 'COVERS '}${escapeHTML(String(prox.label || prox.source || 'REFERENCE').toUpperCase())}</div>`
+      : p.areaDesc ? `<div class="al-exp">${escapeHTML(p.areaDesc.slice(0,140))}${p.areaDesc.length>140?'…':''}</div>` : '';
 
-    return `<div class="al-item ${cls}" data-alert-id="${escapeHTML(alertId)}" style="border-color:${col};background:rgba(0,0,0,.22)">
-      <div class="al-event" style="color:${col}">${escapeHTML(p.event||'ALERT')}</div>
+    return `<div class="al-item ${cls}${open.has(alertId)?' expanded':''}" data-alert-id="${escapeHTML(alertId)}" style="border-color:${col};background:rgba(0,0,0,.22)">
+      <div class="al-event" style="color:${AlertsModel.readable(col)}">${escapeHTML(p.event||'ALERT')}</div>
       <div class="al-head">${escapeHTML((p.headline||'').slice(0,120))}${(p.headline||'').length>120?'…':''}</div>
-      ${proxLine}
-      <div class="al-exp">EXP ${escapeHTML(exp)} CDT</div>
-      <div class="al-toggle-hint">Click for full NWS text + source</div>
+      ${placeLine}
+      <div class="al-exp">UNTIL ${escapeHTML(AlertsModel.until(p).toUpperCase())}</div>
+      <div class="al-toggle-hint">Open for the full NWS text</div>
       ${renderAlertDetails(f, alertId)}
     </div>`;
-  }).join('');
+  }).join('') + (alerts.length > shown.length
+    ? `<div class="al-exp">Showing the ${shown.length} ${wide ? 'most serious' : 'closest'} of ${alerts.length}. Turn on Warnings and Watches to see the rest on the map.</div>` : '');
 
   wireAlertCardInteractions();
 }
-
-
 
 function setAlertPolygonLoading(active, text = 'LOADING WATCH COUNTY SHADING') {
   const el = document.getElementById('alert-poly-loader');
@@ -2914,107 +2834,48 @@ function getCountyGeoidsFromAlert(feature) {
 
   // SAME: 0 + state FIPS + county FIPS.
   // Example: Collin TX SAME 048085 -> Census GEOID 48085.
+  // Marine areas use state numbers that aren't states (57 to 77 apart from the territories, and 91 up).
   return sameCodes
     .map(code => String(code).trim())
-    .filter(code => /^0\d{5}$/.test(code))
+    .filter(code => /^0\d{5}$/.test(code) && !/^0(?:5[789]|61|65|7[3457]|9\d)|000$/.test(code))
     .map(code => code.slice(1));
 }
 
-async function fetchCountyFeatureByGeoid(geoid) {
-  if (countyGeometryCache.has(geoid)) {
-    return countyGeometryCache.get(geoid);
-  }
-
-  const url =
-    'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query'
-    + `?where=GEOID%3D%27${encodeURIComponent(geoid)}%27`
-    + '&outFields=NAME,GEOID,STATE,COUNTY'
-    + '&outSR=4326'
-    + '&f=geojson'
-    + '&returnGeometry=true';
-
-  try {
-    const res = await fetch(url);
-    const data = await res.json();
-    const feature = data.features && data.features.length ? data.features[0] : null;
-
-    countyGeometryCache.set(geoid, feature);
-    return feature;
-  } catch (e) {
-    console.warn('County geometry unavailable for GEOID:', geoid, e);
-    countyGeometryCache.set(geoid, null);
-    return null;
-  }
-}
-
-async function buildWatchCountyFallbackFeatures(alertFeatures) {
-  const watches=(alertFeatures||[]).filter(a=>isWatchedWatch(a.properties?.event||'')&&!a.geometry);
-  const missing=[...new Set(watches.flatMap(getCountyGeoidsFromAlert))].filter(id=>!countyGeometryCache.has(id));
-  for(let start=0;start<missing.length;start+=50){
-    if(!layersOn.watches)return [];
-    const ids=missing.slice(start,start+50);
-    const where='GEOID IN ('+ids.map(id=>"'"+id+"'").join(',')+')';
-    const params=new URLSearchParams({where,outFields:'NAME,GEOID,STATE,COUNTY',outSR:'4326',f:'geojson',returnGeometry:'true'});
-    try{
-      const response=await fetch('https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query?'+params);
-      if(!response.ok)throw Error('County boundaries HTTP '+response.status);
-      const data=await response.json();if(data.error)throw Error(data.error.message);
-      for(const feature of data.features||[])countyGeometryCache.set(String(feature.properties?.GEOID),feature);
-      // Missing results are not cached as permanent failures.
-    }catch(error){console.warn('Watch boundary batch unavailable:',error.message);break;}
-  }
-  const out=[];
-  for(const alert of watches)for(const geoid of getCountyGeoidsFromAlert(alert)){
-    const county=countyGeometryCache.get(geoid);if(!county?.geometry)continue;
-    out.push({type:'Feature',geometry:county.geometry,properties:{...alert.properties,fallbackCounty:true,fallbackCountyName:county.properties?.NAME||'',fallbackCountyGeoid:geoid},id:getAlertId(alert)+'-watch-county-'+geoid});
-  }
-  return out;
-}
-
-async function renderAlertPolygons(all) {
-  if(!layersOn.warnings && !layersOn.watches){clearAlertPolygonLayers();return;}
-  const token = ++alertPolygonRenderToken;
-  alertLayerIndex.clear();
-
-  clearAlertPolygonLayers();
-
-  const watched = all || [];
-  const nativeAlerts = watched.filter(f => !!f.geometry);
-
-  // Warnings stay as native NWS polygons only.
-  const warnings = nativeAlerts.filter(f => isWatchedWarning(f.properties?.event || ''));
-
-  // For watches, use exactly ONE source:
-  // - If the watch has native geometry, use it.
-  // - If not, build county fallback polygons from SAME codes.
-  // This avoids double watch layers where one can be toggled and one cannot.
-  const nativeWatches = nativeAlerts.filter(f => isWatchedWatch(f.properties?.event || ''));
-  const watchAlertsMissingGeometry = layersOn.watches ? watched.filter(f =>
-    isWatchedWatch(f.properties?.event || '') && !f.geometry
-  ) : [];
-
-  let watchCountyFallbacks = [];
-
-  if (watchAlertsMissingGeometry.length) {
-    setAlertPolygonLoading(true, 'LOADING WATCH COUNTY SHADING');
-
+const countyRequests = new Map();
+async function loadCountyShapes(alerts) {
+  const home = STATE_FIPS[selectedCityContext.state] || '', now = Date.now();
+  const missing = [...new Set(alerts.flatMap(getCountyGeoidsFromAlert))]
+    .filter(id => !countyGeometryCache.has(id) && now - (countyRequests.get(id) ?? -Infinity) > 600000)
+    .sort((a, b) => b.startsWith(home) - a.startsWith(home))
+    .slice(0, 300);
+  for (let start = 0; start < missing.length; start += 50) {
+    const ids = missing.slice(start, start + 50);
+    const params = new URLSearchParams({ where: 'GEOID IN (' + ids.map(id => "'" + id + "'").join(',') + ')', outFields: 'NAME,GEOID,STATE,COUNTY', outSR: '4326', geometryPrecision: '3', maxAllowableOffset: '0.01', f: 'geojson', returnGeometry: 'true' });
     try {
-      watchCountyFallbacks = await buildWatchCountyFallbackFeatures(watchAlertsMissingGeometry);
-    } finally {
-      if (token === alertPolygonRenderToken) {
-        setAlertPolygonLoading(false);
-      }
-    }
-  } else {
-    setAlertPolygonLoading(false);
+      const response = await fetch('https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query?' + params, { signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw Error('County boundaries HTTP ' + response.status);
+      const data = await response.json(); if (data.error) throw Error(data.error.message);
+      for (const feature of data.features || []) countyGeometryCache.set(String(feature.properties?.GEOID), feature);
+      ids.forEach(id => countyRequests.set(id, now));
+    } catch (error) { console.warn('County boundary batch unavailable:', error.message); break; }
   }
+}
 
-  // If a watch has native geometry, do not also build fallback for that same watch.
-  const watches = [...nativeWatches, ...watchCountyFallbacks];
+function countyFeaturesForAlert(alert) {
+  return getCountyGeoidsFromAlert(alert).flatMap(geoid => {
+    const county = countyGeometryCache.get(geoid);
+    return county?.geometry ? [{ type: 'Feature', geometry: county.geometry, properties: { ...alert.properties, fallbackCounty: true, fallbackCountyName: county.properties?.NAME || '' }, id: getAlertId(alert) + '-county-' + geoid }] : [];
+  });
+}
 
-  if (token !== alertPolygonRenderToken) {
-    return;
-  }
+function renderAlertPolygons(all) {
+  clearAlertPolygonLayers();
+  if (!layersOn.warnings && !layersOn.watches) return;
+
+  // Least serious first, so a tornado warning is drawn over the watch or winter storm around it and gets the click.
+  const shapes = AlertsModel.bySeverity(all || [], WATCHED_ALERT_TYPES).reverse().flatMap(alertShapes);
+  const warnings = shapes.filter(f => isWatchedWarning(f.properties?.event || ''));
+  const watches = shapes.filter(f => isWatchedWatch(f.properties?.event || ''));
 
   function makeLayer(features, layerOn, paneName) {
     if (!features.length) return null;
@@ -3026,25 +2887,15 @@ async function renderAlertPolygons(all) {
       onEachFeature: (f, l) => {
         const alertId = getAlertId(f);
         alertFeatureIndex.set(alertId, f);
-        alertLayerIndex.set(alertId, l);
 
         const col = alertPopupColor(f.properties.event);
-        const exp = f.properties.expires
-          ? new Date(f.properties.expires).toLocaleTimeString('en-US', {
-              timeZone:'America/Chicago',
-              hour12:true,
-              hour:'numeric',
-              minute:'2-digit'
-            }) + ' CDT'
-          : '—';
-
         const fallbackLine = f.properties.fallbackCounty
-          ? `County watch shading: ${f.properties.fallbackCountyName || 'County'}<br>`
+          ? `Shaded by county: ${f.properties.fallbackCountyName || 'County'}<br>`
           : '';
 
         l.bindPopup(`
           <div style="font-family:'JetBrains Mono',monospace;max-width:280px">
-            <div style="color:${col};font-size:10.5px;font-weight:600;margin-bottom:3px">
+            <div style="color:${AlertsModel.readable(col)};font-size:10.5px;font-weight:600;margin-bottom:3px">
               ${f.properties.event || 'ALERT'}
             </div>
             <div style="font-size:9.5px;color:var(--text-dim);line-height:1.4;margin-bottom:4px">
@@ -3054,7 +2905,7 @@ async function renderAlertPolygons(all) {
               ${fallbackLine}${f.properties.areaDesc || ''}
             </div>
             <div style="font-size:8.5px;color:var(--text-dim);margin-top:4px">
-              EXPIRES ${exp}
+              UNTIL ${AlertsModel.until(f.properties).toUpperCase()}
             </div>
           </div>
         `, { maxWidth:300 });
@@ -3062,20 +2913,11 @@ async function renderAlertPolygons(all) {
     });
   }
 
-  warningLayer = makeLayer(warnings, layersOn.warnings, 'overlayPane');
-  if (warningLayer && layersOn.warnings) warningLayer.addTo(map);
-
   watchLayer = makeLayer(watches, layersOn.watches, 'overlayPane');
   if (watchLayer && layersOn.watches) watchLayer.addTo(map);
 
-  if (localAlertFeatures && localAlertFeatures.length) renderAlerts(localAlertFeatures);
-
-  console.log('Loaded alert polygons:', {
-    nativeWarnings: warnings.length,
-    nativeWatches: nativeWatches.length,
-    fallbackWatchCounties: watchCountyFallbacks.length,
-    finalWatchFeatures: watches.length
-  });
+  warningLayer = makeLayer(warnings, layersOn.warnings, 'overlayPane');
+  if (warningLayer && layersOn.warnings) warningLayer.addTo(map);
 }
 
 // ── CONDITIONS ────────────────────────────────────────────────────────────────
@@ -3695,8 +3537,8 @@ async function toggleLayer(name, forceState) {
       if (on && !fireDistrictLayer) await ensureFriscoLayer('fireDistricts');
       if(fireDistrictLayer) on ? fireDistrictLayer.addTo(map) : map.removeLayer(fireDistrictLayer);
       break;
-    case 'warnings': if(on)await renderAlertPolygons(currentWatchedAlerts);else if(warningLayer)map.removeLayer(warningLayer); break;
-    case 'watches': if(on)await renderAlertPolygons(currentWatchedAlerts);else if(watchLayer)map.removeLayer(watchLayer); break;
+    case 'warnings': if(on)renderAlertPolygons(currentWatchedAlerts);else if(warningLayer)map.removeLayer(warningLayer); break;
+    case 'watches': if(on)renderAlertPolygons(currentWatchedAlerts);else if(watchLayer)map.removeLayer(watchLayer); break;
     case 'sirens':
       if (on && !sirenLayer) await ensureFriscoLayer('sirens');
       if(sirenLayer) on?sirenLayer.addTo(map):map.removeLayer(sirenLayer);

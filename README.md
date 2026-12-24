@@ -72,7 +72,7 @@ The workflow deliberately fails with a useful message if the hosted API URL is m
 | Storm scan | Checks each new Level II scan in the background, outlines possible hail, rotation and tornado debris, and raises a card that zooms to the pattern |
 | Comparison | Two synchronized maps, each with its own radar product: any Live, Level II or Forecast type on either side |
 | Weather | NWS current observations, nearest working station fallback, city search, device location, saved startup city |
-| Alerts | NWS warnings and watches, alert radius, map polygons, full alert details and feed status |
+| Alerts | NWS warnings and watches near the selected city or nationwide, alert radius, map polygons, full alert details and feed status |
 | Weather overlays | Severe risk, fronts and pressure systems, animated surface wind and jet stream, lightning, earthquakes |
 | Aircraft | OpenSky positions, filters, altitude colors, popup details, bounded query areas, paused polling in hidden tabs |
 | Weather radio | 1,035 NOAA Weather Radio transmitters with frequency, coverage and status, and live audio where a volunteer streams it |
@@ -114,6 +114,15 @@ The Radar panel explains the selected product below its scale. The pictures come
 | Hail around 1 inch | over 55 dBZ | not used | 0.93 to 0.97 | under 1 when dry, over 1 when mixed with rain |
 
 Rotation strength is half the difference between the two peaks: 30 kt for a warning in a favorable setting, 40 with debris or 50 without for a strong tornado, and 70 with confirmed debris for the highest level. Sources: the NWS Warning Decision Training Division [warning methodology](https://training.weather.gov/wdtd/courses/rac/documentation/rac-warn-method.pdf) and [echo top guide](https://vlab.noaa.gov/web/wdtd/-/xx-dbz-echo-top-e-1), the NWS [dual-pol reference](https://www.weather.gov/media/crp/DualPol_OnePager.pdf), [NWS Jackson](https://www.weather.gov/jan/dualpolupgrade-applications), and the [NSSL Doppler guide](https://nssl.noaa.gov/publications/dopplerguide/chapter4.php).
+
+## Alerts
+
+The app loads one national list of NWS warnings and watches every minute and sorts it by distance from the selected city, so changing city updates the list, badges and alert sound at once. **Nationwide** lists every one, most serious first. **Warnings** and **Watches** draw them all on the map.
+
+- **Types covered:** tornado, severe thunderstorm, flash flood, flood, hurricane, tropical storm, special marine, winter storm, blizzard and ice storm warnings, and the matching watches. `WATCHED_WARNING_TYPES` and `WATCHED_WATCH_TYPES` in `public/js/app.js` hold the list. Advisories, high wind, extreme cold, heat, fire and coastal flood products are not included.
+- **Shapes:** winter, hurricane and watch products arrive as a list of zones with no polygon. Their shapes come from the [NWS watch/warning map service](https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer), or whole counties if that service is behind.
+- **Size:** the national list can pass 6 MB, more than Vercel lets a function return. `lib/alerts-slim.cjs` drops the fields the app never shows and the server compresses the rest.
+- **When NWS is slow:** the last national list is kept for up to 5 minutes, minus alerts that have ended. After that the app loads the selected state only and says so.
 
 ## Storm scan
 

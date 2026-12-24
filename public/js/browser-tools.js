@@ -25,7 +25,7 @@
   const audio=document.createElement('section');audio.className='browser-tools';
   audio.innerHTML='<div class="k-section-title">Alert sound</div><label class="browser-audio"><input type="checkbox" id="web-alert-sound"> Sound for new nearby warnings and watches</label><button type="button" id="web-test-sound">Test sound</button><p class="k-note" id="web-sound-status">Sound is off. Alerts use your selected nearby alert radius. Sound works while this page is open and running.</p>';
   settings?.append(audio);
-  let context=null,enabled=false,seen=new Set(),initialized=false;
+  let context=null,enabled=false,seen=new Set(),initialized=false,area='';
   async function tone(){
     const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error('Audio unavailable');
     context ||= new Audio();await context.resume();
@@ -43,6 +43,8 @@
   document.addEventListener('aw:alertschange',()=>{
     const state=AW.webapp.getAlerts();
     if(!state.updatedAt || state.phase==='unavailable')return;
+    // Alerts already active in a newly chosen area aren't news. Only what is issued after the move sounds.
+    const here=state.place+'|'+state.radius;if(here!==area){area=here;initialized=false;}
     const alerts=AW.webapp.getAlertFeatures().filter(f=>/Warning|Watch/i.test(f.properties?.event||''));
     const ids=new Set(alerts.map(f=>f.id||f.properties?.id).filter(Boolean));
     if(enabled&&initialized&&[...ids].some(id=>!seen.has(id)))tone().catch(()=>{$('web-sound-status').textContent='Audio paused by the browser. Use Test sound to resume.';});

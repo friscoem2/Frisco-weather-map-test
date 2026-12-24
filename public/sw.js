@@ -1,7 +1,7 @@
-const CACHE='frisco-weather-webapp-v10-storm-scan';
+const CACHE='frisco-weather-webapp-v11-national-alerts';
 const SHELL=[
   './','./index.html','./manifest.json','./css/styles.css','./css/webapp.css','./css/phone.css',
-  './js/config.js','./js/request-policy.js','./js/viewport-wms.js','./js/point-density.js',
+  './js/config.js','./js/request-policy.js','./js/viewport-wms.js','./js/point-density.js','./js/alerts-model.js',
   './js/app.js','./js/frisco/frisco-layers.js','./js/webapp.js','./js/layer-controls.js',
   './js/browser-tools.js','./js/pwa.js','./js/wx/wx-core.js','./js/wx/nexrad-decode.js',
   './js/wx/level2-render.js','./js/wx/level2-worker.js','./js/wx/level2.js','./js/wx/hrrr.js',

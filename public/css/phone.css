@@ -188,9 +188,11 @@ html.webapp-mode #webapp-sheet .cond-desc { font-size: 14px; line-height: 1.45; 
 html.webapp-mode .k-alert-status { margin-bottom: 8px; font-size: 13px; line-height: 1.45; }
 html.webapp-mode .k-alert-options { gap: 8px; margin-bottom: 12px; }
 html.webapp-mode #webapp-sheet .k-alert-options .lbtn { min-height: 44px !important; font-size: 14px !important; }
-html.webapp-mode #webapp-sheet .al-item { margin-bottom: 8px; padding: 12px; }
-html.webapp-mode #webapp-sheet .al-event { font-size: 15px; }
-html.webapp-mode #webapp-sheet .al-head, html.webapp-mode #webapp-sheet .al-full-text { font-size: 14px; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-item { margin-bottom: 8px !important; padding: 12px !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-event { font-size: 15px !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-head { margin-top: 4px; font-size: 14px !important; line-height: 1.4 !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-exp, html.webapp-mode #webapp-sheet #hud-alerts .al-toggle-hint { font-size: 12.5px !important; margin-top: 4px !important; }
+html.webapp-mode #webapp-sheet #hud-alerts .al-description { font-size: 14px; line-height: 1.5; padding: 10px; }
 html.webapp-mode #webapp-sheet .no-alerts { padding: 12px; font-size: 14px; }
 html.webapp-mode .k-menu-grid { gap: 8px; }
 html.webapp-mode .k-menu-tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 48px; padding: 8px 12px; font-size: 14px; line-height: 1.25; }
